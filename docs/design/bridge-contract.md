@@ -32,6 +32,29 @@
 | `companion-prompt-context` | `/companion/prompt-context` |
 | `companion-recall` | `/companion/recall` 及 bind/revoke/bindings |
 | `companion-signals` | `/companion/signals`、`/companion/signals/stream` |
+| `agent-conversations` | `GET /agent-conversations/catalog`、`GET/POST /agent-conversations`、`GET /agent-conversations/transcript`、`GET/POST /agent-conversations/settings` |
+
+### Agent 对话
+
+这组路由沿用 Connection 的认证和 Host/Origin 检查。成功响应均含 `version: 1`。主机具备会话控制器、配置目录和 SQLite 时公布该能力。
+
+主机可将 `DSH_GO_AGENT_PROFILES` 指向本机 JSON 文件的绝对路径。顶层 `agents` 可包含 `claude`、`codex`、`antigravity`。每项用 `models` 列出该 CLI 能使用的模型标识，用 `model` 指定新对话的默认值。可选的 `env` 只传给对应的 CLI，并决定从哪个原生配置目录读取历史。DSH 自身沿用引擎的模型目录。如果接入 Magpie，在对应 CLI 的主机配置里填写本地网关地址和所用协议，再将网关实际提供的模型标识填入 `models`。手机客户端只接收可显示的模型和主题字段。
+
+| 请求 | 参数与结果 |
+|---|---|
+| `GET /agent-conversations/catalog` | `agents` 每项含 `id, models, chat, cli`，可选 `model, theme, installed, enabled, binary, permissionModes, commandPreviews`。DSH 使用普通聊天会话。 |
+| `GET/POST /agent-conversations/settings` | 读取或保存当前主机配置下的厂商偏好。POST 发送 `{defaultAgentId, defaultSurface, vendors}`，厂商条目含 `enabled, surface, permissionMode`。两种请求都返回 `{version: 1, settings}`。 |
+| `GET /agent-conversations` | 默认 `scope=workspace`，按 `cwd` 精确匹配。省略目录时使用主机进程目录。`scope=all` 读取全部工作区。可传 `agent, query, cursor`，返回 `conversations, nextCursor`。保持筛选条件，原样传回游标；末页游标为 null。 |
+| `POST /agent-conversations` | JSON 创建请求含 `op=create, requestId, agent`，可传 `cwd, workspaceId, model, surface, prompt, permissionMode`，省略权限模式时使用厂商偏好。恢复请求含 `op=resume, requestId, id`，可传 `surface`，沿用已绑定对话的权限模式。默认 surface 为 `chat`，返回 `conversation`。同一请求重放沿用首次分配，更改内容须使用新的 requestId。请求体上限为 256 KiB。 |
+| `GET /agent-conversations/transcript?id=…` | 返回 `items`，沿用协作成员消息的 `id, kind, title, text` 格式。独立会话从其绑定定位原生记录，协作子任务使用所属 Lead 的任务记录。 |
+
+每条对话含不透明 `id`、`agent, title, cwd, status, updatedAt, canResume`。`updatedAt` 是 UTC ISO 时间。可选字段有 `model, theme, nativeId, ownerSessionId, terminalId, leadId, taskId, lastMessage`。客户端用返回的 `ownerSessionId` 和 `terminalId` 附着现存 PTY。原生身份尚未确认且终端已退出时，恢复返回 409 `resume-unavailable`。桥在配置目录中保存分配信息和请求摘要，提示原文只交给对应引擎或 CLI。
+
+### 协作结果与工作树清理
+
+主机会把外部任务结果写入 Lead 的对话。用户角色事件的来源为 `source.kind = 'dsh-go-collaboration'`，来源还包含 `form, leadId, taskId, agent, status, summary`。客户端可据此显示任务卡片和原始输出。
+
+`GET /collaboration/cleanup?leadId=…` 返回该 Lead 的工作树清理预览。`POST /collaboration/cleanup` 接收 `{leadId, requestId, taskIds}`。执行时主机复查选中的任务及工作树，逐项返回 `removed` 或 `skipped` 与原因。任务和原生对话历史可继续读取。
 
 能力只说明协议代码存在。删除前必须重新读取 `/sessions/deletion` 并取得 `supported: true`；回忆、signals、媒体与文件继续检查其既有运行状态、用户同意、归属和当前代次。固定列表既不授权删除，也不表示已经启用任何插件。GET 与 HEAD 都走已有 Connection 认证和 Host/Origin 守卫，响应 `Cache-Control: no-store`；其他方法是 405 `method-not-allowed`。
 

@@ -5,7 +5,7 @@
 - App 内「设置 › 开源许可」页随 APK 分发同样的声明（`app/lib/ui/common/third_party_licenses.dart`，字体在 `app/lib/ui/settings/font_licenses.dart`）。
 - Dart / Flutter 依赖应按 `app/pubspec.lock`（以及本地包的 lock）核对直接与传递依赖；Flutter 从包根 `LICENSE` 收集许可并显示在许可证页。这里不逐包重复，发行前仍须核验实际 APK 的许可资产，不能仅凭依赖声明认定已收录。
 - 许可证全文见文末「许可证全文」。
-- 本项目自己的许可见 `LICENSE`（AGPL-3.0）；品牌标识和吉祥物美术不属于第三方，也不在 AGPL 授权范围内，见 `ASSETS.md`。
+- 本项目自己的许可见 `LICENSE`（AGPL-3.0）；项目自有的 DSH Go 标识和吉祥物美术不属于第三方，也不在 AGPL 授权范围内，见 `ASSETS.md`。
 
 ## 一、复制或改写进源码的代码
 
@@ -218,6 +218,18 @@ Libraries.dev metal-fx, translated to Flutter GLSL.
 酒馆引擎里另有几处移植，许可写在各自的文件头或同目录的许可文件里：Fuse.js 7.1.0（Apache-2.0，`packages/dsh_tavern/lib/src/slash/FUSE-LICENSE.txt`）、json-logic-js（MIT，`packages/dsh_tavern/lib/src/state/JSONLOGIC-LICENSE.txt`）、Unicode 16.0.0 数据（Unicode 许可，`packages/dsh_tavern/lib/src/slash/UNICODE-NAME-LICENSE.txt`）、seedrandom 3.0.5（MIT，David Bau，许可原文在 `packages/dsh_tavern/lib/src/macros/macro_engine.dart`）、Handlebars 4.7.9 与 Moment 2.30.1 的有限行为（各自文件头注明）。
 
 ## 二、素材
+
+### 多智能体界面标识 / Agent product marks
+
+DSH uses the project's own fish-tail-and-bubble mark. The workbench's light and dark PNGs are raster exports of `app/assets/brand/glyph-light.svg` and `glyph-dark.svg`. The following external product marks are bundled in `app/assets/brand/agents/` to identify the agent selected by the user.
+
+- Claude — the coral symbol in Anthropic's [official Claude branding samples](https://platform.claude.com/docs/en/manage-claude/oauth-apps/branding-samples), rasterized from the supplied `claude-logo.svg`.
+- Codex — the Codex app product icon from the OpenAI Windows Store package `OpenAI.Codex` 26.1117.3838.0, bundled unchanged from `webview/assets/codex-app-ga-logo.dfddfb85d7.png`. [OpenAI's Codex app](https://openai.com/codex/)
+- Google Antigravity — Google's full-color icon, scaled from its [official press asset](https://antigravity.google/assets/image/brand/antigravity-icon__full-color.png). [Antigravity press assets](https://antigravity.google/press)
+- Gemini CLI — Google's [Gemini CLI site icon](https://geminicli.com/icon.png), bundled unchanged as `gemini-cli.png`.
+- OpenCode — the unmodified transparent light and dark PNGs from Anomaly's [OpenCode brand assets](https://opencode.ai/brand#variants), bundled as `opencode-light.png` and `opencode-dark.png`.
+
+These marks belong to their respective owners.
 
 ### Phosphor Icons（MIT）
 

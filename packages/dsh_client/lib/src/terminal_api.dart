@@ -308,6 +308,13 @@ class _Command {
   int get sequence => value['sequence']! as int;
 }
 
+class _AckWaiter {
+  _AckWaiter(this.sequence);
+
+  final int sequence;
+  final Completer<bool> completer = Completer<bool>();
+}
+
 /// One physical `terminal/attach` stream: validates the frame order, numbers
 /// and paces input within the Host's budgets, and detaches without touching
 /// the process.
@@ -343,6 +350,7 @@ class TerminalAttachment {
 
   final Queue<_Command> _queued = Queue();
   final Map<int, _Command> _pending = {};
+  final List<_AckWaiter> _ackWaiters = [];
   int _sequence = 0;
   int _acknowledged = 0;
   int _bufferedBytes = 0;
@@ -387,6 +395,19 @@ class TerminalAttachment {
     return true;
   }
 
+  /// Sends [data] to the shell and resolves once the Host acknowledges the
+  /// final chunk of this write (`true`), or `false` if this attachment cannot
+  /// write, the Host refuses an in-flight command, or the attachment closes
+  /// before acknowledgement.
+  Future<bool> writeAcknowledged(String data) {
+    if (!write(data) || !writable) return Future<bool>.value(false);
+    final target = _sequence;
+    if (_acknowledged >= target) return Future<bool>.value(true);
+    final waiter = _AckWaiter(target);
+    _ackWaiters.add(waiter);
+    return waiter.completer.future;
+  }
+
   /// Asks the PTY for [cols] × [rows] (clamped to the Host limits). False
   /// when not writable or the size is already current.
   bool resize(int cols, int rows) {
@@ -407,6 +428,7 @@ class TerminalAttachment {
     _closed = true;
     _queued.clear();
     _pending.clear();
+    _failAckWaiters();
     await _sub.cancel();
     if (!_frames.isClosed) unawaited(_frames.close());
     await _cancel();
@@ -485,10 +507,33 @@ class TerminalAttachment {
         _acknowledged = sequence;
         _bufferedBytes -= pending.frameBytes;
         _inFlightBytes -= pending.frameBytes;
-        if (refusal != null) _writable = false;
+        if (refusal != null) {
+          _writable = false;
+          _failAckWaiters();
+        } else {
+          _resolveAckWaiters(sequence);
+        }
     }
     _frames.add(frame);
     _flush();
+  }
+
+  void _resolveAckWaiters(int sequence) {
+    if (_ackWaiters.isEmpty) return;
+    _ackWaiters.removeWhere((waiter) {
+      if (waiter.sequence > sequence) return false;
+      if (!waiter.completer.isCompleted) waiter.completer.complete(true);
+      return true;
+    });
+  }
+
+  void _failAckWaiters() {
+    if (_ackWaiters.isEmpty) return;
+    final waiters = List<_AckWaiter>.of(_ackWaiters);
+    _ackWaiters.clear();
+    for (final waiter in waiters) {
+      if (!waiter.completer.isCompleted) waiter.completer.complete(false);
+    }
   }
 
   void _protocol(String message) => _fail(TerminalStreamException('invalidOutput', message));
@@ -503,6 +548,7 @@ class TerminalAttachment {
     if (_closed) return;
     _closed = true;
     _writable = false;
+    _failAckWaiters();
     if (!_frames.isClosed) unawaited(_frames.close());
   }
 

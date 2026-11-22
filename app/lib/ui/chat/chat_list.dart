@@ -49,6 +49,7 @@ import 'widgets/assistant_message.dart';
 import 'widgets/attachments.dart';
 import 'widgets/background_task_notice.dart';
 import 'widgets/change_card.dart';
+import 'widgets/collaboration_result_card.dart';
 import 'widgets/command_row.dart';
 import 'widgets/notice_row.dart';
 import 'widgets/question_card.dart';
@@ -1123,9 +1124,14 @@ class _ChatListState extends ConsumerState<ChatList> with SingleTickerProviderSt
     NoticeRowData(:final item) => item.kind != 'error',
     _ => false,
   };
+  static bool _isCollaborationRow(ChatRow? row) => switch (row) {
+    UserRow(:final item) => item.isAgentResultNotice,
+    PendingRow(:final prompt) => prompt.isAgentResultNotice,
+    _ => false,
+  };
   static bool _isUser(ChatRow? row) => switch (row) {
-    UserRow() => true,
-    PendingRow(:final prompt) => !prompt.isBackgroundTask,
+    UserRow(:final item) => !item.isAgentResultNotice,
+    PendingRow(:final prompt) => !prompt.isBackgroundTask && !prompt.isAgentResultNotice,
     _ => false,
   };
 
@@ -1134,7 +1140,11 @@ class _ChatListState extends ConsumerState<ChatList> with SingleTickerProviderSt
     if (previous == null) return 0;
     if (_isUser(row)) return _isUser(previous) ? AppSpace.sm : AppSpace.xxl;
     if (_isProcess(row) && _isProcess(previous)) return 0;
-    if (row is ApprovalRow || row is QuestionRow || row is ChangeCardRow || row is ArtifactCardRow) {
+    if (_isCollaborationRow(row) ||
+        row is ApprovalRow ||
+        row is QuestionRow ||
+        row is ChangeCardRow ||
+        row is ArtifactCardRow) {
       return AppSpace.md;
     }
     if (row is TurnFootnoteRow) return AppSpace.xs;
@@ -1142,6 +1152,16 @@ class _ChatListState extends ConsumerState<ChatList> with SingleTickerProviderSt
   }
 
   Widget _pendingBubble(PendingPrompt prompt) {
+    if (prompt.isAgentResultNotice) {
+      return CollaborationResultCard(
+        key: ValueKey((widget.sessionId, prompt.requestId, prompt.inboxId)),
+        sessionId: widget.sessionId,
+        text: prompt.text,
+        sourceRaw: prompt.sourceRaw ?? const <String, Object?>{},
+        sourceKind: prompt.sourceKind,
+        pending: true,
+      );
+    }
     if (prompt.isBackgroundTask) {
       return BackgroundTaskNotice(key: ValueKey((widget.sessionId, prompt.requestId, prompt.inboxId)), prompt: prompt);
     }
@@ -1474,6 +1494,12 @@ class _ChatListState extends ConsumerState<ChatList> with SingleTickerProviderSt
 
   Widget _rowContent(ChatRow row) {
     return switch (row) {
+      UserRow(:final item) when item.isAgentResultNotice => CollaborationResultCard(
+        sessionId: widget.sessionId,
+        text: item.text,
+        sourceRaw: item.sourceRaw ?? const <String, Object?>{},
+        sourceKind: item.sourceKind,
+      ),
       UserRow(:final item) when dshUiReplyChip(item.text) != null => DshUiReplyChip(label: dshUiReplyChip(item.text)!),
       UserRow(:final item) => UserBubble(
         text: withoutAppNotes(item.text),

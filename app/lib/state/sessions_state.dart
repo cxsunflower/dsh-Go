@@ -605,6 +605,7 @@ class SessionsController extends AsyncNotifier<List<SessionSummary>> {
     HostConnection conn, {
     required bool Function() isCurrent,
     bool autoApprove = true,
+    ({String? workspaceId, String? cwd})? draftWorkspace,
   }) async {
     final owner = ref;
     void checkCurrent() {
@@ -615,9 +616,14 @@ class SessionsController extends AsyncNotifier<List<SessionSummary>> {
     // Remote hosts: the working directory configured for that host, else the
     // workspace used last (as the official client does), else the remote DSH's
     // own default.
-    var workspaceId = await workspaceForNewSession(ref);
+    var workspaceId = draftWorkspace == null ? await workspaceForNewSession(ref) : draftWorkspace.workspaceId;
+    final cwd = draftWorkspace?.cwd;
+    if (workspaceId == null && cwd != null) {
+      // Older saved tabs may carry only their path.
+      workspaceId = ref.read(workspacesProvider).workspaces.where((w) => w.path == cwd).firstOrNull?.workspaceId;
+    }
     checkCurrent();
-    if (workspaceId == null && _hostPicksNewChatDirectory(conn)) {
+    if (workspaceId == null && cwd == null && _hostPicksNewChatDirectory(conn)) {
       await _listsForNewChat();
       checkCurrent();
       final sameHost = identical(ref.read(activeConnectionProvider).value?.client, conn.client);
@@ -626,7 +632,7 @@ class SessionsController extends AsyncNotifier<List<SessionSummary>> {
     final created = await createSessionInWorkspace(
       conn.client,
       workspaceId,
-      cwd: conn.isLocal ? localWorkspaceDir : conn.workingDirectory,
+      cwd: cwd ?? (conn.isLocal ? localWorkspaceDir : conn.workingDirectory),
       checkCurrent: checkCurrent,
     );
     checkCurrent();
@@ -934,6 +940,10 @@ class CurrentSessionController extends Notifier<String?> {
   int _selectionRevision = 0;
   int get selectionRevision => _selectionRevision;
 
+  /// Identifies the workbench draft that created the selected session.
+  String? _creatingDraftKey;
+  String? get creatingDraftKey => _creatingDraftKey;
+
   /// Something was chosen before the last conversation was read back (新对话
   /// from a share or a launcher shortcut on a cold start): that choice stands.
   bool _touched = false;
@@ -973,8 +983,9 @@ class CurrentSessionController extends Notifier<String?> {
     }
   }
 
-  void select(String? sessionId) {
+  void select(String? sessionId, {String? creatingDraftKey}) {
     _selectionRevision++;
+    _creatingDraftKey = creatingDraftKey;
     _touched = true;
     final host = ref.read(activeHostProvider);
     ref.read(pendingSessionFolderProvider.notifier).select(null);

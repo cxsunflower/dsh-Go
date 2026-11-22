@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../state/connection_state.dart';
 import '../../state/workspaces_state.dart';
+import '../agents/agent_launch_sheet.dart';
 import '../common/feature_tile.dart';
 import '../common/list_page_row.dart';
 import '../features/feature_kit.dart';
@@ -74,9 +75,11 @@ class WorkspacesPage extends ConsumerWidget {
                         onTap: () => showWorkspaceActions(
                           context,
                           w,
-                          onNewConversation: () {
-                            startConversationIn(ref, w.workspaceId);
-                            Navigator.of(context).popUntil((route) => route.isFirst);
+                          onNewConversation: () async {
+                            final picked = await showAgentLaunchSheet(context, workspace: w);
+                            if (picked != null && context.mounted) {
+                              Navigator.of(context).popUntil((route) => route.isFirst);
+                            }
                           },
                         ),
                       ),

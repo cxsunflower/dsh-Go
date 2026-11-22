@@ -9,6 +9,7 @@ import 'package:dsh_app/state/onboarding_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/ui/common/side_insets.dart';
+import 'package:dsh_app/ui/shell/brand_mark.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +26,16 @@ import '../support/test_fonts.dart';
 /// Real fonts (see `test/support/test_fonts.dart`); `flutter_test_config.dart`
 /// has already loaded them, so this returns at once.
 Future<void> loadGoldenFonts() => loadTestFonts();
+
+/// Wait for the Android brand image to decode before capturing the golden.
+Future<void> loadGoldenBrandMark(WidgetTester tester) async {
+  final context = tester.element(find.byType(BrandMark).first);
+  final asset = Theme.of(context).brightness == Brightness.dark
+      ? BrandMark.darkRasterAsset
+      : BrandMark.lightRasterAsset;
+  await tester.runAsync(() => precacheImage(AssetImage(asset), context));
+  await tester.pump();
+}
 
 // ── Fakes ────────────────────────────────────────────────────────────────────
 

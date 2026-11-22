@@ -1,0 +1,21 @@
+{
+  "agentLaunchSheetTitle": "Choose an agent",
+  "agentLaunchAgentsSection": "Agents",
+  "agentLaunchSurfaceChat": "Chat",
+  "agentLaunchSurfaceCli": "CLI",
+  "agentLaunchCliOnly": "CLI only",
+  "agentLaunchChatOnly": "Chat only",
+  "agentLaunchModelSection": "Model",
+  "agentLaunchModelHostDefault": "Host default",
+  "agentLaunchModelConfigured": "Host default: {model}",
+  "agentLaunchStartAction": "Start conversation",
+  "agentLaunchStartWithAgent": "Start with {agent}",
+  "agentLaunchLoading": "Loading available agents…",
+  "agentLaunchLoadFailed": "Couldn’t load available agents",
+  "agentLaunchNoAgents": "No external agents available on this host",
+  "agentLaunchUseNativeDsh": "Continue with native DSH chat",
+  "agentLaunchDshPresetsHint": "DSH presets and permissions stay available on the new chat screen",
+  "agentLaunchHomePickerLabel": "Switch agent",
+  "agentLaunchHomePickerMore": "More",
+  "agentLaunchWorkspaceDefault": "Host default directory"
+}

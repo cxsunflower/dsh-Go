@@ -1,0 +1,411 @@
+{
+  "agentSettingsTitle": "智能体",
+  "agentSettingsManageAction": "管理或添加智能体",
+  "agentSettingsRecheck": "重新检测",
+  "agentSettingsAddCustom": "添加自定义智能体",
+  "agentSettingsCustomSection": "自定义智能体",
+  "agentSettingsAvailableSection": "当前主机可用",
+  "agentSettingsUnavailableSection": "需要配置 CLI",
+  "agentSettingsRelatedSection": "模型与主机",
+  "agentSettingsHostScopeNote": "此设备会记住你为「{host}」添加的智能体。",
+  "@agentSettingsHostScopeNote": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsHostIdentityRequired": "连接并确认当前主机后，才能添加、编辑或删除自定义智能体。",
+  "agentSettingsSummaryAvailable": "{count} 个可用",
+  "@agentSettingsSummaryAvailable": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSettingsSummaryCustom": "{count} 个自定义",
+  "@agentSettingsSummaryCustom": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSettingsProfilesReadFailed": "没能读取自定义智能体",
+  "agentSettingsCatalogChecking": "正在检测当前主机上的智能体…",
+  "agentSettingsCatalogFailed": "没能检测当前主机上的外部智能体",
+  "agentSettingsLegacyHostNote": "当前主机支持 DSH 助手。要使用外部 CLI，请切换到支持多智能体的主机。",
+  "agentSettingsEmptyCustomHint": "为常用模型和预设取个名字，下次可直接开始对话。",
+  "agentSettingsDshSubtitle": "内置 DSH 引擎 · 使用原生模型与预设",
+  "agentSettingsDshModelSummary": "默认：{model}",
+  "@agentSettingsDshModelSummary": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsDetectedReady": "已在「{host}」检测到",
+  "@agentSettingsDetectedReady": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsPendingBadge": "待配置",
+  "agentSettingsSetupBadge": "去配置",
+  "agentSettingsNotDetectedSubtitle": "「{host}」尚未检测到此 CLI",
+  "@agentSettingsNotDetectedSubtitle": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsPendingProfileSubtitle": "{agent} · 等待「{host}」检测到 CLI",
+  "@agentSettingsPendingProfileSubtitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsModelMissingSubtitle": "{agent} · 当前主机未提供模型「{model}」",
+  "@agentSettingsModelMissingSubtitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsSurfaceBoth": "对话 · CLI",
+  "agentSettingsManageModels": "模型渠道",
+  "agentSettingsManageModelsHint": "配置内置 DeepSeek 或自定义 API 模型",
+  "agentSettingsManagePresets": "Agent 预设",
+  "agentSettingsConnectRemote": "连接远程主机",
+  "agentSettingsConnectRemoteHint": "使用电脑或服务器上已安装的外部 CLI",
+  "agentSettingsCreateForAgent": "为 {agent} 创建命名配置",
+  "@agentSettingsCreateForAgent": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsCreateDshAssistant": "创建 DSH 模型助手",
+  "agentSettingsCreateDshAssistantHint": "使用当前主机的模型，可指定角色预设",
+  "agentProfileAddTitle": "添加智能体",
+  "agentProfileEditTitle": "编辑智能体",
+  "agentProfileBasicSection": "基本信息",
+  "agentProfileNameLabel": "名称",
+  "agentProfileNameHint": "例如，代码审查",
+  "agentProfileNameRequired": "请填写名称",
+  "agentProfileEngineSection": "运行方式",
+  "agentProfileEngineDshHint": "原生 DSH 引擎 · 当前主机可直接启动",
+  "agentProfileEngineDetectedHint": "当前主机已检测到此 CLI",
+  "agentProfileEnginePendingHint": "暂未检测到此 CLI · 可先保存为待配置状态",
+  "agentProfileEngineUnavailableHint": "当前主机暂未检测到此智能体",
+  "agentProfileDshConfigSection": "原生 DSH 配置",
+  "agentProfileExternalConfigSection": "CLI 配置",
+  "agentProfileModelLabel": "模型",
+  "agentProfileModelHostDefault": "跟随主机默认",
+  "agentProfileModelUseDefault": "恢复默认",
+  "agentProfileModelNotInCatalog": "已保存的模型「{model}」不在当前模型列表中",
+  "@agentProfileModelNotInCatalog": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileExternalNoModels": "{agent} 将使用主机默认模型。",
+  "@agentProfileExternalNoModels": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileExternalPendingTitle": "暂未在「{host}」检测到 {agent}",
+  "@agentProfileExternalPendingTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileExternalPendingBody": "可以先保存。主机检测到这个 CLI 后，就能从「新对话」启动它。",
+  "agentProfileExternalPendingSetupAction": "查看配置或重新检测",
+  "agentProfilePresetLabel": "Agent 预设",
+  "agentProfilePresetHostDefault": "跟随主机默认",
+  "agentProfilePresetUnavailable": "当前无法读取主机预设",
+  "agentProfileDeleteTitle": "删除「{name}」？",
+  "@agentProfileDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileDeleteBody": "将移除此设备上为「{host}」保存的配置。已有对话仍可从历史中打开。",
+  "@agentProfileDeleteBody": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileDeleteAction": "删除智能体",
+  "agentProfileSaved": "已保存「{name}」",
+  "@agentProfileSaved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileDeleted": "已删除「{name}」",
+  "@agentProfileDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileSaveFailed": "没能保存智能体：{error}",
+  "@agentProfileSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileDeleteFailed": "没能删除智能体：{error}",
+  "@agentProfileDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupTitle": "配置 {agent}",
+  "@agentSetupTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupDetectedTitle": "{agent} 已在「{host}」就绪",
+  "@agentSetupDetectedTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupDetectedBody": "当前主机已检测到 {agent}，现在可以直接发起对话。",
+  "@agentSetupDetectedBody": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupUnavailableLocalBody": "本机运行环境找不到 {agent} 的命令 {binary}。如果电脑上已安装，可以连接那台电脑；也可以查看官方安装说明。",
+  "@agentSetupUnavailableLocalBody": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "binary": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupUnavailableRemoteBody": "请在「{host}」上按官方说明配置 {agent}。在主机终端能运行 {binary} 后，点「重新检测」。",
+  "@agentSetupUnavailableRemoteBody": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "binary": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupLegacyHostBody": "「{host}」支持 DSH 助手。要使用外部 CLI，请切换到支持多智能体的主机。",
+  "@agentSetupLegacyHostBody": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupRecheckAction": "重新检测",
+  "agentSetupChecking": "正在检测「{host}」…",
+  "@agentSetupChecking": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupOfficialDocs": "查看 {agent} 官方 CLI 文档",
+  "@agentSetupOfficialDocs": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupSavePending": "保存 {agent} 启动配置",
+  "@agentSetupSavePending": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupEditPending": "编辑「{name}」",
+  "@agentSetupEditPending": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchCustomSection": "自定义智能体",
+  "agentLaunchNeedsSetupSection": "其他 CLI（需配置）",
+  "agentLaunchManageAgents": "管理智能体",
+  "agentLaunchProfileUnavailableNotice": "「{name}」当前在此主机上不可用。请重新检测可用性或调整配置。",
+  "@agentLaunchProfileUnavailableNotice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchProfileCliPending": "{agent} · 未检测到 CLI",
+  "@agentLaunchProfileCliPending": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchProfileModelMissing": "{agent} · 模型不可用",
+  "@agentLaunchProfileModelMissing": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchDshOnlyHint": "当前可使用 DSH。要使用其他智能体，请在下方选择并配置。",
+  "agentLaunchLegacyHint": "当前主机支持原生 DSH 对话。你可以使用 DSH 自定义助手，或连接支持外部 CLI 的主机。",
+  "agentSettingsHeaderSubtitle": "管理智能体、默认项与命令",
+  "agentSettingsOpenModeSection": "智能体打开方式",
+  "agentSettingsOpenModeHint": "此主机上智能体的默认打开方式。",
+  "agentSettingsOpenModeChatTitle": "聊天",
+  "agentSettingsOpenModeChatBody": "富文本消息、可视化内容和图片。",
+  "agentSettingsOpenModeCliTitle": "终端",
+  "agentSettingsOpenModeCliBody": "每个智能体自己的 CLI。",
+  "agentSettingsOpenModePerAgent": "按智能体选择",
+  "agentSettingsNewAgentsSection": "新智能体",
+  "agentSettingsNewAgentsHint": "所选主机上新智能体的默认设置",
+  "agentSettingsPermissionLabel": "权限",
+  "agentSettingsPermissionHint": "每个智能体无需询问即可执行的操作。外部 CLI 权限在下方单独配置。",
+  "agentSettingsPermissionUnavailable": "连接主机后可调整默认权限",
+  "agentSettingsPermissionFullSettings": "全部权限设置",
+  "agentSettingsInstalledSection": "已安装",
+  "agentSettingsDetectedBadge": "{count} 已检测",
+  "@agentSettingsDetectedBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSettingsDefaultBadge": "默认",
+  "agentSettingsSetDefault": "设为默认智能体",
+  "agentSettingsAlreadyDefault": "当前默认智能体",
+  "agentSettingsCommandConfig": "命令与配置",
+  "agentSettingsCommandPreviewLabel": "命令预览",
+  "agentSettingsCommandHostManagedNote": "外部 CLI 启动命令由主机配置（DSH_GO_AGENT_PROFILES）与任务模式共同决定，移动端不直接注入任意参数。",
+  "agentSettingsPerAgentSurfaceLabel": "打开方式",
+  "agentSettingsFollowGlobalDefault": "跟随默认（{mode}）",
+  "@agentSettingsFollowGlobalDefault": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsPerAgentCollabModeLabel": "协作任务默认权限",
+  "agentSettingsPerAgentCollabWrite": "允许写入工作树",
+  "agentSettingsPerAgentCollabReadOnly": "只读 / 规划模式",
+  "agentSettingsEnableToggleSemantics": "启用 {agent}",
+  "@agentSettingsEnableToggleSemantics": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsDisabledStatus": "已停用（历史记录仍可恢复）",
+  "agentSettingsKeepOneEnabledNotice": "至少需要保留一个已启用的智能体。",
+  "agentSettingsMoreActions": "更多操作",
+  "agentSettingsBuiltInBadge": "内置",
+  "agentSettingsDisabledBadge": "已停用",
+  "agentSettingsDisabledProfileSubtitle": "{agent} · 已在「{host}」停用",
+  "@agentSettingsDisabledProfileSubtitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchProfileDisabled": "{agent} · 已停用",
+  "@agentLaunchProfileDisabled": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupDisabledBody": "「{host}」已检测到 {agent}，但当前处于停用状态。请在智能体设置中启用后再发起新对话。",
+  "@agentSetupDisabledBody": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsSaveFailed": "没能保存智能体设置，已恢复之前的设置。",
+  "agentSettingsPermissionPlan": "规划模式",
+  "agentSettingsPermissionAcceptEdits": "自动接受编辑"
+}

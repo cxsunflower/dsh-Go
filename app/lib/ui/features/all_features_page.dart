@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../state/agent_conversations_state.dart' show visibleNativeSessionProvider;
 import '../../state/bots_state.dart';
 import '../../state/sessions_state.dart';
 import '../common/app_sheet.dart' show groupTitleStyle;
@@ -54,7 +55,7 @@ class AllFeaturesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final sessionId = ref.watch(currentSessionProvider);
+    final sessionId = ref.watch(visibleNativeSessionProvider);
     final title = sessionId == null
         ? null
         : ref.watch(sessionsProvider).value?.where((s) => s.sessionId == sessionId).firstOrNull?.projections.title;

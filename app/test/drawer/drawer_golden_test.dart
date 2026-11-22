@@ -65,6 +65,7 @@ Future<void> _settle(WidgetTester tester) async {
 Future<void> Function(WidgetTester) _before([Future<void> Function(WidgetTester tester)? then]) => (tester) async {
   addTearDown(_container(tester).read(activeConnectionProvider).value!.client.close);
   await _settle(tester);
+  await loadGoldenBrandMark(tester);
   await then?.call(tester);
 };
 

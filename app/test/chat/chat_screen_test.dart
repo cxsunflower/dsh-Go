@@ -10,6 +10,7 @@ import 'package:dsh_app/state/composer_quote.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/models_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
+import 'package:dsh_app/ui/agents/agent_launch_sheet.dart';
 import 'package:dsh_app/ui/chat/chat_header.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
@@ -376,13 +377,18 @@ void main() {
     expect(find.text('每条消息最多 9 个附件'), findsOneWidget);
   });
 
-  testWidgets('new conversation header action clears the selection', (tester) async {
+  testWidgets('header preserves the conversation until the user chooses a new chat', (tester) async {
     await pumpScreen(tester, ChatHarness(session: 's1'));
     expect(find.byKey(const ValueKey('chat-new-chat')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chat-new-chat')));
     await pumpFrames(tester);
-    expect(containerOf(tester).read(currentSessionProvider), isNull);
-    expect(find.byKey(const ValueKey('chat-new-chat')), findsNothing);
+    final container = containerOf(tester);
+    expect(container.read(currentSessionProvider), 's1');
+    expect(find.byKey(AgentLaunchSheet.sheetKey), findsOneWidget);
+    await tester.tap(find.byKey(AgentLaunchSheet.fallbackNativeButtonKey));
+    await pumpFrames(tester);
+    expect(container.read(currentSessionProvider), isNull);
+    expect(find.byKey(const ValueKey('chat-new-chat')), findsOneWidget);
   });
 
   testWidgets('while a reply generates, auto-approve sits beside the activity strip, not on a row of its own', (

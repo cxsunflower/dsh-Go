@@ -5,10 +5,14 @@
 
 import 'dart:ui' show Tristate;
 
+import 'package:dsh_app/state/agent_conversations_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
+import 'package:dsh_app/ui/agents/agent_launch_sheet.dart';
+import 'package:dsh_app/ui/chat/chat_screen.dart';
+import 'package:dsh_app/ui/chat/composer.dart';
 import 'package:dsh_app/ui/common/breadcrumb_row.dart';
 import 'package:dsh_app/ui/shell/home_shell.dart';
 import 'package:dsh_app/ui/shell/sessions_drawer.dart';
@@ -337,8 +341,40 @@ void main() {
       await _settle(tester);
       await tester.tap(find.text('在这里新建对话'));
       await _settle(tester);
+      expect(find.byKey(AgentLaunchSheet.sheetKey), findsOneWidget);
+      expect(container.read(workspacePrefsProvider).selected, isNull);
+      await tester.tap(find.byKey(AgentLaunchSheet.fallbackNativeButtonKey));
+      await _settle(tester);
       expect(container.read(workspacePrefsProvider).selected, 'ws-2');
       expect(container.read(currentSessionProvider), isNull);
+    });
+
+    testWidgets('workspace picker commits the directory only when an agent is chosen', (tester) async {
+      final host = sampleWorkspaceHost();
+      final container = await _pump(tester, const WorkspacesPage(), [
+        ..._live(host),
+        agentConversationCatalogProvider.overrideWith((_) async => const [AgentConversationAgent(id: 'codex')]),
+      ]);
+      Future<void> openPicker() async {
+        await tester.tap(find.text('博客'));
+        await _settle(tester);
+        await tester.tap(find.text('在这里新建对话'));
+        await _settle(tester);
+      }
+
+      await openPicker();
+      await tester.binding.handlePopRoute();
+      await _settle(tester);
+      expect(container.read(workspacePrefsProvider).selected, isNull);
+      expect(container.read(agentWorkbenchProvider).tabs, isEmpty);
+
+      await openPicker();
+      await tester.tap(find.byKey(AgentLaunchSheet.agentTileKey('codex')));
+      await _settle(tester);
+      final tab = container.read(agentWorkbenchProvider).activeTab!;
+      expect(tab.agent, 'codex');
+      expect(tab.workspaceId, 'ws-2');
+      expect(tab.cwd, container.read(workspacesProvider).byId('ws-2')!.path);
     });
   });
 
@@ -379,6 +415,52 @@ void main() {
       await _settle(tester);
       return container;
     }
+
+    testWidgets('native draft keeps its workspace chip and create request when the drawer changes', (tester) async {
+      final host = sampleWorkspaceHost();
+      final c = await _pump(tester, const ChatScreen(), workspaceOverrides(host, current: null));
+      final client = c.read(activeConnectionProvider).value!.client;
+      addTearDown(client.close);
+      final tabs = c.read(agentWorkbenchProvider.notifier);
+      final registry = c.read(workspacesProvider);
+      const dsh = AgentConversationAgent(id: 'dsh');
+      final a = tabs.newDraft(dsh, workspace: registry.byId('ws-3')!);
+      await _settle(tester);
+      await c.read(workspacePrefsProvider.notifier).select('ws-2');
+      final b = tabs.newDraft(dsh);
+      await _settle(tester);
+      tabs.activate(a);
+      await _settle(tester);
+      final chip = find.byKey(const ValueKey('workspace'));
+      expect(find.descendant(of: chip, matching: find.textContaining('dsh-app')), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'first in A');
+      tester.widget<Composer>(find.byType(Composer)).onSend();
+      await _settle(tester);
+      expect(host.argsOf('session/create'), [
+        {'request': {'workspaceId': 'ws-3'}},
+      ]);
+      expect(c.read(agentWorkbenchProvider).activeTab!.dshSessionId, isNotNull);
+      expect(c.read(agentWorkbenchProvider).tabs.singleWhere((t) => t.key == b).dshSessionId, isNull);
+    });
+
+    testWidgets('restored path-only draft and removed workspace use their original directory', (tester) async {
+      final host = sampleWorkspaceHost();
+      final connection = workspaceHost(host, local: false);
+      final c = await pumpOn(tester, host, connection);
+      await c.read(workspacePrefsProvider.notifier).select('ws-2');
+      final sessions = c.read(sessionsProvider.notifier);
+      await sessions.createForConnection(
+        connection, isCurrent: () => true, draftWorkspace: (workspaceId: null, cwd: '/root/code/dsh-app'),
+      );
+      await sessions.createForConnection(
+        connection, isCurrent: () => true, draftWorkspace: (workspaceId: 'removed', cwd: '/old'),
+      );
+      expect(host.argsOf('session/create'), [
+        {'request': {'workspaceId': 'ws-3'}},
+        {'request': {'workspaceId': 'removed'}},
+        {'request': {'cwd': '/old'}},
+      ]);
+    });
 
     testWidgets('a remote host without a directory uses the workspace used last', (tester) async {
       final host = sampleWorkspaceHost();

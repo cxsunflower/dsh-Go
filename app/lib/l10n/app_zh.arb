@@ -980,6 +980,600 @@
     }
   },
   "activityToolListSeparator": "、",
+  "agentConvSurfaceChat": "对话",
+  "agentConvSurfaceCli": "CLI",
+  "agentConvStatusDraft": "新建",
+  "agentConvStatusIdle": "空闲",
+  "agentConvStatusStopped": "已停止",
+  "agentConvStatusHistoric": "历史记录",
+  "agentConvDraftReadyTitle": "准备开始 {agent} 对话",
+  "@agentConvDraftReadyTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentConvDraftReadyHint": "发送首条消息即可启动真实会话，或直接切换到 CLI 进入交互终端。",
+  "agentConvDraftModelLabel": "模型",
+  "agentConvSelectModel": "选择模型",
+  "agentConvModelDefault": "默认模型",
+  "agentConvStartingSession": "正在启动 {agent}…",
+  "@agentConvStartingSession": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentConvStartingCli": "正在启动 {agent} CLI…",
+  "@agentConvStartingCli": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentConvResumingSession": "正在恢复会话…",
+  "agentConvResumeAction": "恢复会话",
+  "agentConvResumeInCli": "恢复并打开 CLI",
+  "agentConvHistoricReadOnlyHint": "这是历史会话记录，点击恢复以继续交互。",
+  "agentConvHistoricNoResumeHint": "这是只读历史会话，当前无法恢复。",
+  "agentConvHistoricCliHint": "当前历史会话尚未启动实时终端，点击下方恢复会话以连接 CLI。",
+  "agentConvNoMessagesYet": "还没有对话记录，可发送消息或切换到 CLI 查看实时输出。",
+  "agentConvRefreshTranscript": "刷新记录",
+  "agentConvOpenDrawer": "打开列表",
+  "agentConvErrorCliMissingTitle": "未找到 CLI 或不可用",
+  "agentConvErrorLoginRequiredTitle": "需要登录认证",
+  "agentConvErrorRateLimitTitle": "已达使用限额",
+  "agentConvErrorStartFailedTitle": "没能启动会话",
+  "agentConvErrorResumeFailedTitle": "没能恢复会话",
+  "agentConvComposerDraftClaudeHint": "向 Claude Code 发送消息…",
+  "agentConvComposerDraftCodexHint": "向 Codex 发送消息…",
+  "agentConvComposerDraftAntigravityHint": "向 Antigravity 发送消息…",
+  "agentConvComposerDraftGenericHint": "向 {agent} 发送消息…",
+  "@agentConvComposerDraftGenericHint": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentConvTranscriptStream": "输出",
+  "agentConvTranscriptError": "错误",
+  "agentConvStartNewConversation": "开启新对话",
+  "agentLaunchSheetTitle": "选择智能体",
+  "agentLaunchAgentsSection": "智能体",
+  "agentLaunchSurfaceChat": "对话",
+  "agentLaunchSurfaceCli": "CLI",
+  "agentLaunchCliOnly": "仅限 CLI",
+  "agentLaunchChatOnly": "仅限对话",
+  "agentLaunchModelSection": "模型",
+  "agentLaunchModelHostDefault": "主机默认",
+  "agentLaunchModelConfigured": "主机默认：{model}",
+  "@agentLaunchModelConfigured": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchStartAction": "开始对话",
+  "agentLaunchStartWithAgent": "使用 {agent} 开始",
+  "@agentLaunchStartWithAgent": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchLoading": "正在读取可用智能体…",
+  "agentLaunchLoadFailed": "没能读取可用智能体",
+  "agentLaunchNoAgents": "当前主机没有可用的外部智能体",
+  "agentLaunchUseNativeDsh": "继续使用原生 DSH 新对话",
+  "agentLaunchDshPresetsHint": "DSH 原生预设与权限可在新对话页继续调整",
+  "agentLaunchHomePickerLabel": "切换智能体",
+  "agentLaunchHomePickerMore": "更多",
+  "agentLaunchWorkspaceDefault": "主机默认目录",
+  "agentSettingsTitle": "智能体",
+  "agentSettingsManageAction": "管理或添加智能体",
+  "agentSettingsRecheck": "重新检测",
+  "agentSettingsAddCustom": "添加自定义智能体",
+  "agentSettingsCustomSection": "自定义智能体",
+  "agentSettingsAvailableSection": "当前主机可用",
+  "agentSettingsUnavailableSection": "需要配置 CLI",
+  "agentSettingsRelatedSection": "模型与主机",
+  "agentSettingsHostScopeNote": "此设备会记住你为「{host}」添加的智能体。",
+  "@agentSettingsHostScopeNote": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsHostIdentityRequired": "连接并确认当前主机后，才能添加、编辑或删除自定义智能体。",
+  "agentSettingsSummaryAvailable": "{count} 个可用",
+  "@agentSettingsSummaryAvailable": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSettingsSummaryCustom": "{count} 个自定义",
+  "@agentSettingsSummaryCustom": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSettingsProfilesReadFailed": "没能读取自定义智能体",
+  "agentSettingsCatalogChecking": "正在检测当前主机上的智能体…",
+  "agentSettingsCatalogFailed": "没能检测当前主机上的外部智能体",
+  "agentSettingsLegacyHostNote": "当前主机支持 DSH 助手。要使用外部 CLI，请切换到支持多智能体的主机。",
+  "agentSettingsEmptyCustomHint": "为常用模型和预设取个名字，下次可直接开始对话。",
+  "agentSettingsDshSubtitle": "内置 DSH 引擎 · 使用原生模型与预设",
+  "agentSettingsDshModelSummary": "默认：{model}",
+  "@agentSettingsDshModelSummary": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsDetectedReady": "已在「{host}」检测到",
+  "@agentSettingsDetectedReady": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsPendingBadge": "待配置",
+  "agentSettingsSetupBadge": "去配置",
+  "agentSettingsNotDetectedSubtitle": "「{host}」尚未检测到此 CLI",
+  "@agentSettingsNotDetectedSubtitle": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsPendingProfileSubtitle": "{agent} · 等待「{host}」检测到 CLI",
+  "@agentSettingsPendingProfileSubtitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsModelMissingSubtitle": "{agent} · 当前主机未提供模型「{model}」",
+  "@agentSettingsModelMissingSubtitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsSurfaceBoth": "对话 · CLI",
+  "agentSettingsManageModels": "模型渠道",
+  "agentSettingsManageModelsHint": "配置内置 DeepSeek 或自定义 API 模型",
+  "agentSettingsManagePresets": "Agent 预设",
+  "agentSettingsConnectRemote": "连接远程主机",
+  "agentSettingsConnectRemoteHint": "使用电脑或服务器上已安装的外部 CLI",
+  "agentSettingsCreateForAgent": "为 {agent} 创建命名配置",
+  "@agentSettingsCreateForAgent": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsCreateDshAssistant": "创建 DSH 模型助手",
+  "agentSettingsCreateDshAssistantHint": "使用当前主机的模型，可指定角色预设",
+  "agentProfileAddTitle": "添加智能体",
+  "agentProfileEditTitle": "编辑智能体",
+  "agentProfileBasicSection": "基本信息",
+  "agentProfileNameLabel": "名称",
+  "agentProfileNameHint": "例如，代码审查",
+  "agentProfileNameRequired": "请填写名称",
+  "agentProfileEngineSection": "运行方式",
+  "agentProfileEngineDshHint": "原生 DSH 引擎 · 当前主机可直接启动",
+  "agentProfileEngineDetectedHint": "当前主机已检测到此 CLI",
+  "agentProfileEnginePendingHint": "暂未检测到此 CLI · 可先保存为待配置状态",
+  "agentProfileEngineUnavailableHint": "当前主机暂未检测到此智能体",
+  "agentProfileDshConfigSection": "原生 DSH 配置",
+  "agentProfileExternalConfigSection": "CLI 配置",
+  "agentProfileModelLabel": "模型",
+  "agentProfileModelHostDefault": "跟随主机默认",
+  "agentProfileModelUseDefault": "恢复默认",
+  "agentProfileModelNotInCatalog": "已保存的模型「{model}」不在当前模型列表中",
+  "@agentProfileModelNotInCatalog": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileExternalNoModels": "{agent} 将使用主机默认模型。",
+  "@agentProfileExternalNoModels": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileExternalPendingTitle": "暂未在「{host}」检测到 {agent}",
+  "@agentProfileExternalPendingTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileExternalPendingBody": "可以先保存。主机检测到这个 CLI 后，就能从「新对话」启动它。",
+  "agentProfileExternalPendingSetupAction": "查看配置或重新检测",
+  "agentProfilePresetLabel": "Agent 预设",
+  "agentProfilePresetHostDefault": "跟随主机默认",
+  "agentProfilePresetUnavailable": "当前无法读取主机预设",
+  "agentProfileDeleteTitle": "删除「{name}」？",
+  "@agentProfileDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileDeleteBody": "将移除此设备上为「{host}」保存的配置。已有对话仍可从历史中打开。",
+  "@agentProfileDeleteBody": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileDeleteAction": "删除智能体",
+  "agentProfileSaved": "已保存「{name}」",
+  "@agentProfileSaved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileDeleted": "已删除「{name}」",
+  "@agentProfileDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileSaveFailed": "没能保存智能体：{error}",
+  "@agentProfileSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "agentProfileDeleteFailed": "没能删除智能体：{error}",
+  "@agentProfileDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupTitle": "配置 {agent}",
+  "@agentSetupTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupDetectedTitle": "{agent} 已在「{host}」就绪",
+  "@agentSetupDetectedTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupDetectedBody": "当前主机已检测到 {agent}，现在可以直接发起对话。",
+  "@agentSetupDetectedBody": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupUnavailableLocalBody": "本机运行环境找不到 {agent} 的命令 {binary}。如果电脑上已安装，可以连接那台电脑；也可以查看官方安装说明。",
+  "@agentSetupUnavailableLocalBody": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "binary": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupUnavailableRemoteBody": "请在「{host}」上按官方说明配置 {agent}。在主机终端能运行 {binary} 后，点「重新检测」。",
+  "@agentSetupUnavailableRemoteBody": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "binary": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupLegacyHostBody": "「{host}」支持 DSH 助手。要使用外部 CLI，请切换到支持多智能体的主机。",
+  "@agentSetupLegacyHostBody": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupRecheckAction": "重新检测",
+  "agentSetupChecking": "正在检测「{host}」…",
+  "@agentSetupChecking": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupOfficialDocs": "查看 {agent} 官方 CLI 文档",
+  "@agentSetupOfficialDocs": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupSavePending": "保存 {agent} 启动配置",
+  "@agentSetupSavePending": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupEditPending": "编辑「{name}」",
+  "@agentSetupEditPending": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchCustomSection": "自定义智能体",
+  "agentLaunchNeedsSetupSection": "其他 CLI（需配置）",
+  "agentLaunchManageAgents": "管理智能体",
+  "agentLaunchProfileUnavailableNotice": "「{name}」当前在此主机上不可用。请重新检测可用性或调整配置。",
+  "@agentLaunchProfileUnavailableNotice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchProfileCliPending": "{agent} · 未检测到 CLI",
+  "@agentLaunchProfileCliPending": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchProfileModelMissing": "{agent} · 模型不可用",
+  "@agentLaunchProfileModelMissing": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchDshOnlyHint": "当前可使用 DSH。要使用其他智能体，请在下方选择并配置。",
+  "agentLaunchLegacyHint": "当前主机支持原生 DSH 对话。你可以使用 DSH 自定义助手，或连接支持外部 CLI 的主机。",
+  "agentSettingsHeaderSubtitle": "管理智能体、默认项与命令",
+  "agentSettingsOpenModeSection": "智能体打开方式",
+  "agentSettingsOpenModeHint": "此主机上智能体的默认打开方式。",
+  "agentSettingsOpenModeChatTitle": "聊天",
+  "agentSettingsOpenModeChatBody": "富文本消息、可视化内容和图片。",
+  "agentSettingsOpenModeCliTitle": "终端",
+  "agentSettingsOpenModeCliBody": "每个智能体自己的 CLI。",
+  "agentSettingsOpenModePerAgent": "按智能体选择",
+  "agentSettingsNewAgentsSection": "新智能体",
+  "agentSettingsNewAgentsHint": "所选主机上新智能体的默认设置",
+  "agentSettingsPermissionLabel": "权限",
+  "agentSettingsPermissionHint": "每个智能体无需询问即可执行的操作。外部 CLI 权限在下方单独配置。",
+  "agentSettingsPermissionUnavailable": "连接主机后可调整默认权限",
+  "agentSettingsPermissionFullSettings": "全部权限设置",
+  "agentSettingsInstalledSection": "已安装",
+  "agentSettingsDetectedBadge": "{count} 已检测",
+  "@agentSettingsDetectedBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSettingsDefaultBadge": "默认",
+  "agentSettingsSetDefault": "设为默认智能体",
+  "agentSettingsAlreadyDefault": "当前默认智能体",
+  "agentSettingsCommandConfig": "命令与配置",
+  "agentSettingsCommandPreviewLabel": "命令预览",
+  "agentSettingsCommandHostManagedNote": "外部 CLI 启动命令由主机配置（DSH_GO_AGENT_PROFILES）与任务模式共同决定，移动端不直接注入任意参数。",
+  "agentSettingsPerAgentSurfaceLabel": "打开方式",
+  "agentSettingsFollowGlobalDefault": "跟随默认（{mode}）",
+  "@agentSettingsFollowGlobalDefault": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsPerAgentCollabModeLabel": "协作任务默认权限",
+  "agentSettingsPerAgentCollabWrite": "允许写入工作树",
+  "agentSettingsPerAgentCollabReadOnly": "只读 / 规划模式",
+  "agentSettingsEnableToggleSemantics": "启用 {agent}",
+  "@agentSettingsEnableToggleSemantics": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsDisabledStatus": "已停用（历史记录仍可恢复）",
+  "agentSettingsKeepOneEnabledNotice": "至少需要保留一个已启用的智能体。",
+  "agentSettingsMoreActions": "更多操作",
+  "agentSettingsBuiltInBadge": "内置",
+  "agentSettingsDisabledBadge": "已停用",
+  "agentSettingsDisabledProfileSubtitle": "{agent} · 已在「{host}」停用",
+  "@agentSettingsDisabledProfileSubtitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchProfileDisabled": "{agent} · 已停用",
+  "@agentLaunchProfileDisabled": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSetupDisabledBody": "「{host}」已检测到 {agent}，但当前处于停用状态。请在智能体设置中启用后再发起新对话。",
+  "@agentSetupDisabledBody": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSettingsSaveFailed": "没能保存智能体设置，已恢复之前的设置。",
+  "agentSettingsPermissionPlan": "规划模式",
+  "agentSettingsPermissionAcceptEdits": "自动接受编辑",
+  "agentSidebarTabOpen": "进行中",
+  "agentSidebarTabHistory": "历史",
+  "agentSidebarOpenSection": "智能体对话",
+  "agentSidebarChildTasksCount": "{count} 项子任务",
+  "@agentSidebarChildTasksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSidebarDraftBadge": "草稿",
+  "agentSidebarStatusRunning": "运行中",
+  "agentSidebarStatusWaiting": "等待中",
+  "agentSidebarStatusIdle": "空闲",
+  "agentSidebarStatusCompleted": "已完成",
+  "agentSidebarStatusFailed": "失败",
+  "agentSidebarStatusStopped": "已停止",
+  "agentSidebarSurfaceChat": "对话",
+  "agentSidebarSurfaceCli": "终端",
+  "agentSidebarUntitled": "未命名对话",
+  "agentSidebarUnread": "未读",
+  "agentSidebarAllAgents": "全部",
+  "agentSidebarScopeWorkspace": "当前工作区",
+  "agentSidebarScopeAll": "全部工作区",
+  "agentSidebarHistorySearchHint": "搜索历史对话…",
+  "agentSidebarHistoryEmpty": "暂无历史对话",
+  "agentSidebarHistoryEmptyFiltered": "没有匹配的历史对话",
+  "agentSidebarHistoryLoadFailed": "没能加载历史对话",
+  "agentSidebarHistoryLoadMore": "加载更多",
+  "agentSidebarHistoryLoadingMore": "正在加载…",
+  "agentSidebarHistoryPreview": "预览消息",
+  "agentSidebarHistoryHidePreview": "收起预览",
+  "agentSidebarHistoryPreviewEmpty": "暂无可预览消息",
+  "agentSidebarHistoryPreviewFailed": "没能读取预览",
+  "agentSidebarHistoryResume": "恢复",
+  "agentSidebarHistoryOpen": "打开",
+  "agentSidebarHistoryResuming": "正在恢复…",
+  "agentSidebarHistoryResumeFailed": "没能恢复会话：{error}",
+  "@agentSidebarHistoryResumeFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSidebarHistoryNativeId": "原生 ID {id}",
+  "@agentSidebarHistoryNativeId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSidebarHistoryUnknownDir": "其他目录",
+  "agentSidebarCloseTabOnly": "关闭标签页",
+  "agentSidebarCloseTabNotice": "仅关闭标签页，不会停止后台进程或删除历史记录",
+  "agentSidebarTabsSheetTitle": "打开的标签页 ({count})",
+  "@agentSidebarTabsSheetTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSidebarTabsCountSemantics": "{count} 个打开的标签页",
+  "@agentSidebarTabsCountSemantics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSidebarTabsNewTooltip": "新建标签页",
+  "agentSidebarTabsCloseTooltip": "关闭「{title}」标签页",
+  "@agentSidebarTabsCloseTooltip": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSidebarTabsEmpty": "暂无打开的标签页",
+  "agentSidebarTabsCurrent": "当前",
+  "agentSidebarTabsSwipeHint": "左右滑动可切换标签页",
+  "agentSidebarSwitchToChat": "切到对话视图",
+  "agentSidebarSwitchToCli": "切到终端视图",
+  "agentSidebarPreviewRoleUser": "你",
+  "agentSidebarPreviewRoleAssistant": "回复",
+  "agentSidebarPreviewRoleTool": "工具",
   "androidShellTitle": "Android Shell",
   "androidShellEntryHint": "独立的系统命令通道，默认关闭",
   "androidShellSubtitle": "通过 Shizuku 或自连 ADB 在这台手机上执行 Android 系统命令，不是 Ubuntu 里的 bash。",
@@ -3052,6 +3646,218 @@
       },
       "description": {
         "type": "String"
+      }
+    }
+  },
+  "collabTab": "协作",
+  "collabTitle": "多智能体协作",
+  "collabSubtitle": "统一调度当前主机可用的协作智能体",
+  "collabAgentsAvailable": "可用智能体",
+  "collabAllAgents": "全部",
+  "collabAgentDsh": "DSH",
+  "collabAgentCodex": "Codex",
+  "collabAgentAntigravity": "Antigravity",
+  "collabAgentClaude": "Claude Code",
+  "collabAgentGeminiCli": "Gemini CLI",
+  "collabAgentOpenCode": "OpenCode",
+  "collabNewTask": "新建任务",
+  "collabLeadGoal": "交给 Lead 分解",
+  "collabRefresh": "刷新协作板",
+  "collabNoTasks": "还没有协作任务",
+  "collabNoTasksHint": "直接新建任务指派给可用智能体，或把目标交给 DSH Lead 自动拆解。",
+  "collabBoardReadFailed": "没能读取协作板",
+  "collabNativeTeamOffHint": "原生智能体团队插件未开启，仍可直接使用混合协作板。",
+  "collabStatusPending": "待开始",
+  "collabStatusRunning": "运行中",
+  "collabStatusCompleted": "已完成",
+  "collabStatusFailed": "失败",
+  "collabStatusCancelled": "已取消",
+  "collabStatusUnknown": "未知",
+  "collabWritable": "可写",
+  "collabReadOnly": "只读",
+  "collabModeCodexReadOnly": "只读模式",
+  "collabModeClaudePlan": "Plan 模式",
+  "collabModeAntigravityPlanSandbox": "Plan · 沙箱",
+  "collabWritableWorktree": "允许修改工作区",
+  "collabWritableWorktreeHint": "关闭时为只读分析或审查；开启后该任务可在独立工作树写入改动。",
+  "collabSourceWorktree": "上游工作树参考",
+  "collabSourceWorktreeNone": "不引用上游任务",
+  "collabSourceWorktreeTag": "参考 {taskId}",
+  "@collabSourceWorktreeTag": {
+    "placeholders": {
+      "taskId": {
+        "type": "String"
+      }
+    }
+  },
+  "collabTaskTitle": "任务标题",
+  "collabTaskTitleHint": "例如：审查登录防抖改动并检查边界情况",
+  "collabTaskDescription": "任务说明",
+  "collabTaskDescriptionHint": "写清楚目标、约束、验证方式或交接上下文",
+  "collabTaskAgent": "执行智能体",
+  "collabTaskDependencies": "前置依赖",
+  "collabTaskDependenciesNone": "暂无其他任务可设为依赖",
+  "collabTaskBlockedBy": "等待 {deps}",
+  "@collabTaskBlockedBy": {
+    "placeholders": {
+      "deps": {
+        "type": "String"
+      }
+    }
+  },
+  "collabCreateSubmit": "创建并派发",
+  "collabCreating": "正在创建…",
+  "collabCreateFailed": "没能创建任务：{error}",
+  "@collabCreateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "collabTitleRequired": "请填写任务标题",
+  "collabGoalSheetTitle": "交给 DSH Lead 拆解目标",
+  "collabGoalSheetHint": "描述最终目标与验收标准，DSH Lead 会调用团队主机工具自动拆解并派发任务。",
+  "collabGoalFieldLabel": "协作目标",
+  "collabGoalFieldHint": "例如：实现接口改动、审查 diff 并补齐组件测试",
+  "collabGoalPreferredAgents": "优先参与的智能体（可选）",
+  "collabGoalSend": "发送给 Lead",
+  "collabGoalSending": "正在发送…",
+  "collabGoalSent": "已将目标发送给 DSH Lead",
+  "collabGoalOpenLead": "前往对话",
+  "collabGoalFailed": "没能发送目标：{error}",
+  "@collabGoalFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "collabGoalRequired": "请填写目标内容",
+  "collabCompleteTask": "标记完成",
+  "collabCancelTask": "取消任务",
+  "collabCancelTaskConfirm": "取消任务「{title}」？",
+  "@collabCancelTaskConfirm": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "collabCancelTaskConfirmBody": "运行中的任务会被中止，已产生的记录会保留。",
+  "collabUpdateFailed": "操作失败：{error}",
+  "@collabUpdateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "collabTaskResult": "结果",
+  "collabTaskError": "错误",
+  "collabTaskWorktree": "工作目录",
+  "collabOpenChildSession": "打开子代理对话",
+  "collabOpenWorkspace": "进入工作区",
+  "collabTaskDetails": "任务详情",
+  "collabNoSessionYet": "子代理会话尚未就绪",
+  "collabViewTranscript": "对话记录",
+  "collabViewTerminal": "终端",
+  "collabTranscriptLoadFailed": "没能读取记录",
+  "collabTranscriptTool": "工具",
+  "collabTranscriptToolResult": "工具结果",
+  "collabTranscriptNotReady": "原生记录尚未生成，可先在实时终端查看输出与交互。",
+  "collabOpenLiveTerminal": "打开实时终端",
+  "collabRunningTerminalHint": "需要确认提示或查看实时输出时，切换到终端直接操作。",
+  "collabComposerClaudeHint": "向 Claude Code 终端发送输入…",
+  "collabComposerCodexHint": "向 Codex 终端发送输入…",
+  "collabComposerAntigravityHint": "向 Antigravity 终端发送输入…",
+  "collabComposerGenericHint": "向任务终端发送输入…",
+  "collabComposerReadOnlyHint": "当前为只读状态，接管终端后可继续输入",
+  "collabComposerEndedHint": "终端进程已结束",
+  "collabComposerUnavailableHint": "该任务尚未关联终端",
+  "collabComposerSend": "发送",
+  "collabTerminalNoId": "此任务还没有分配共享终端",
+  "collabTerminalLive": "实时控制",
+  "collabTerminalReadOnlyLock": "只读锁定",
+  "collabTerminalUnlockInput": "恢复输入",
+  "collabTerminalLockInput": "锁定只读",
+  "collabTerminalOtherController": "另一端正在控制输入",
+  "collabTerminalTakeControl": "接管输入",
+  "collabRunningTasksCount": "{count} 项进行中",
+  "@collabRunningTasksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "collabIdleSummary": "当前没有运行中的任务",
+  "collabStatsAgents": "智能体",
+  "collabStatsTasks": "任务",
+  "collabStatsDone": "已完成",
+  "collabViewModeList": "状态列表",
+  "collabViewModeDag": "依赖编排",
+  "collabDagStageTitle": "阶段 {stage}",
+  "@collabDagStageTitle": {
+    "placeholders": {
+      "stage": {
+        "type": "int"
+      }
+    }
+  },
+  "collabDagRootStage": "起点任务",
+  "collabDagDepsReady": "依赖已就绪（{done}/{total}）",
+  "@collabDagDepsReady": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "collabDagDepsWaiting": "等待前置（{done}/{total}）",
+  "@collabDagDepsWaiting": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "collabLeadReportTitle": "{agent} 协作回报",
+  "@collabLeadReportTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "collabLeadReportViewTranscript": "查看智能体记录",
+  "collabLeadReportHideTranscript": "收起记录",
+  "collabLeadReportOpenWorkspace": "打开智能体页面",
+  "collabLeadReportOpenBoard": "打开协作板",
+  "collabLeadReportTranscriptEmpty": "该任务暂无可展示的对话记录。",
+  "collabLeadReportExpandSummary": "展开完整回报",
+  "collabLeadReportCollapseSummary": "收起回报",
+  "collabHeaderTasksCount": "{count} 项协作任务",
+  "@collabHeaderTasksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "collabOpenLeadChat": "回到 Lead 对话",
+  "collabDetailTranscriptSection": "智能体对话记录",
+  "collabDetailTranscriptCount": "{count} 条记录",
+  "@collabDetailTranscriptCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -10391,6 +11197,8 @@
   "searchKwPluginsMarket": "插件市场,安装插件,市场,获取插件",
   "searchKwUsageStats": "统计,使用统计,匿名,隐私,数据,改进,遥测,分析",
   "searchKwQuickPanel": "左滑,快捷入口,手势,滑动,目录,自定义目录,快捷,常用入口",
+  "searchKwAgents": "智能体,代理,AI 智能体,CLI,Claude Code,Codex,Antigravity,自定义智能体,助手,管理智能体",
+  "searchKwAddAgent": "添加智能体,新建智能体,自定义智能体,模型助手",
   "selfUpdateTransport": "安装路线",
   "selfUpdateSystem": "正常安装（默认）",
   "selfUpdateShizuku": "Shizuku",
@@ -16965,5 +17773,139 @@
   "workspaceRecoveryUnavailable": "当前版本尚不支持工作区索引救援，请检查本机引擎状态并更新应用。",
   "workspaceRecoveryRestartIncomplete": "索引模式已切换，但还无法确认引擎已停止，未重新启动。请等停止完成后再启动。",
   "workspaceRecoverySaveFailed": "索引模式保存失败，未请求重新启动。请查看本机引擎状态和日志。",
-  "workspaceRecoveryFailed": "操作未完成，请查看本机引擎状态和日志。已切换的模式可在本页确认。"
+  "workspaceRecoveryFailed": "操作未完成，请查看本机引擎状态和日志。已切换的模式可在本页确认。",
+  "workspaceCleanupTitle": "清理工作区与工作树",
+  "workspaceCleanupSubtitle": "先审查再勾选要移除的项目，所有操作均需显式确认。",
+  "workspaceCleanupAction": "清理预览",
+  "workspaceCleanupWorktreesSection": "协作任务工作树",
+  "workspaceCleanupWorktreesHint": "仅包含主机由协作任务创建的隔离 Git 工作树；移除后会删除对应临时工作树目录。",
+  "workspaceCleanupWorktreesUnsupported": "当前主机未提供工作树清理接口。下方仅展示可审查的已登记工作区，不会执行未确认的磁盘删除。",
+  "workspaceCleanupWorktreesEmpty": "当前没有待清理的协作工作树。",
+  "workspaceCleanupWorktreesLoadFailed": "没能读取主机协作工作树列表",
+  "workspaceCleanupSelectCleanFinished": "仅选已完成且干净项",
+  "workspaceCleanupClearSelection": "清空选择",
+  "workspaceCleanupDirtyBadge": "{count} 项未提交改动",
+  "@workspaceCleanupDirtyBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupCleanBadge": "干净",
+  "workspaceCleanupLockedRunning": "任务运行中，不可移除",
+  "workspaceCleanupLockedReview": "正被运行中的审查任务引用",
+  "workspaceCleanupLockedDirty": "含未提交改动（已保护保留）",
+  "workspaceCleanupRegisteredSection": "已登记工作区（仅取消登记）",
+  "workspaceCleanupRegisteredHint": "取消登记只会从工作区列表移除，不会删除主机文件夹或已有对话记录。",
+  "workspaceCleanupRegisteredEmpty": "当前主机没有已登记的工作区。",
+  "workspaceCleanupSelectUnusedWorkspaces": "选择无对话工作区",
+  "workspaceCleanupSelectionSummary": "已选 {worktrees} 个工作树 · {workspaces} 个工作区登记",
+  "@workspaceCleanupSelectionSummary": {
+    "placeholders": {
+      "worktrees": {
+        "type": "int"
+      },
+      "workspaces": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupNoneSelected": "请先勾选要清理的项目",
+  "workspaceCleanupReviewButton": "审查并移除（{count}）",
+  "@workspaceCleanupReviewButton": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupConfirmTitle": "确认移除所选项目？",
+  "workspaceCleanupConfirmWorktrees": "将由主机移除 {count} 个协作任务工作树目录：",
+  "@workspaceCleanupConfirmWorktrees": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupConfirmWorkspaces": "将取消 {count} 个工作区登记（主机文件与历史对话保留）：",
+  "@workspaceCleanupConfirmWorkspaces": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupDirtyAcknowledge": "我已确认丢弃所选工作树中的未提交改动",
+  "workspaceCleanupConfirmSubmit": "确认移除",
+  "workspaceCleanupRunning": "正在执行主机清理…",
+  "workspaceCleanupDoneSummary": "主机已确认移除 {removed} 项",
+  "@workspaceCleanupDoneSummary": {
+    "placeholders": {
+      "removed": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupPartialSummary": "主机已移除 {removed} 项，跳过或失败 {skipped} 项",
+  "@workspaceCleanupPartialSummary": {
+    "placeholders": {
+      "removed": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupFailed": "清理失败：{error}",
+  "@workspaceCleanupFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "githubWorkTitle": "GitHub 工作台",
+  "githubWorkSubtitle": "通过当前连接主机的仓库与 gh 状态查看议题与 PR",
+  "githubWorkWorkspaceLabel": "工作区",
+  "githubWorkIssuesTab": "议题 ({count})",
+  "@githubWorkIssuesTab": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "githubWorkPrsTab": "PR ({count})",
+  "@githubWorkPrsTab": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "githubWorkEmptyIssues": "当前仓库没有开放的议题。",
+  "githubWorkEmptyPrs": "当前仓库没有开放的 Pull Request。",
+  "githubWorkDraftBadge": "草稿",
+  "githubWorkDispatchAgent": "派发给智能体处理",
+  "githubWorkSendToLead": "交给当前 Lead 协作",
+  "githubWorkOpenInBrowser": "在 GitHub 打开",
+  "githubWorkReadOnlyNote": "合并、关闭等写操作请通过 GitHub 网页或在主机终端授权后执行。",
+  "githubWorkHostUnsupportedTitle": "当前主机未提供 GitHub 工作接口",
+  "githubWorkHostUnsupportedBody": "此主机暂未暴露只读 GitHub 议题/PR 读取接口。你可以直接在该工作区启动智能体、打开主机终端运行 gh，或切换到支持该能力的主机。",
+  "githubWorkGhMissingTitle": "主机未检测到 GitHub CLI（gh）",
+  "githubWorkGhMissingBody": "在主机安装并登录 gh 后刷新即可直接浏览该仓库的议题与 PR。",
+  "githubWorkGhUnauthTitle": "主机上的 gh 尚未登录",
+  "githubWorkGhUnauthBody": "请在主机终端运行 gh auth login 完成授权，然后刷新本页。",
+  "githubWorkNotGitRepoTitle": "当前目录不是 Git 仓库",
+  "githubWorkNotGitRepoBody": "请选择包含 GitHub 远程仓库的工作区。",
+  "githubWorkNotGitHubTitle": "未检测到 GitHub 远程仓库",
+  "githubWorkNotGitHubBody": "当前仓库的 origin 未指向 GitHub，可切换其他工作区。",
+  "githubWorkLoadFailed": "没能读取当前主机的 GitHub 状态",
+  "githubWorkStartAgentInWorkspace": "在工作区启动智能体",
+  "githubWorkOpenTerminal": "打开主机终端",
+  "githubWorkSwitchHost": "切换远程主机",
+  "githubWorkHostIdentityRequired": "连接并确认当前主机后，才能添加或移除 GitHub 引用。"
 }

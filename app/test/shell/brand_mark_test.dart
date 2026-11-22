@@ -10,11 +10,15 @@
 //
 //   flutter test test/shell/brand_mark_test.dart
 
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:dsh_app/ui/share/share_card.dart';
 import 'package:dsh_app/ui/shell/brand_glyph.g.dart';
 import 'package:dsh_app/ui/shell/brand_mark.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -204,8 +208,158 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
+      await loadGoldenBrandMark(tester);
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/brand_mark_$mode.png'));
     });
   }
+
+  group('Android masthead raster regression and platform/special modes', () {
+    testWidgets(
+      'Android BrandLockup paints real bundled light/dark ink, preserves geometry, and announces brand once',
+      (tester) async {
+        final sem = tester.ensureSemantics();
+        try {
+          for (final (brightness, textScale, expectedAsset) in const [
+            (Brightness.light, 1.0, BrandMark.lightRasterAsset),
+            (Brightness.dark, 1.3, BrandMark.darkRasterAsset),
+          ]) {
+            final glyphBoundaryKey = GlobalKey();
+            final lockupKey = GlobalKey();
+            final theme = (brightness == Brightness.dark ? buildDarkTheme() : buildLightTheme()).copyWith(
+              platform: TargetPlatform.android,
+            );
+            await tester.pumpWidget(
+              MaterialApp(
+                key: ValueKey((brightness, textScale)),
+                debugShowCheckedModeBanner: false,
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+                  child: child!,
+                ),
+                home: Scaffold(
+                  backgroundColor: Colors.transparent,
+                  body: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Semantics(container: true, child: BrandLockup(key: lockupKey, height: 19)),
+                        const SizedBox(height: 16),
+                        Semantics(
+                          container: true,
+                          child: RepaintBoundary(
+                            key: glyphBoundaryKey,
+                            child: const BrandMark(key: ValueKey('standalone-mark'), size: 32),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+
+            await tester.runAsync(() async {
+              final ctx = tester.element(find.byKey(lockupKey));
+              await precacheImage(AssetImage(expectedAsset), ctx);
+            });
+            await tester.pump();
+
+            final lockupFinder = find.byKey(lockupKey);
+            final markInLockup = find.descendant(of: lockupFinder, matching: find.byType(BrandMark));
+            final imageInLockup = find.descendant(of: markInLockup, matching: find.byType(Image));
+            expect(imageInLockup, findsOneWidget);
+            final img = tester.widget<Image>(imageInLockup);
+            expect(img.image, isA<AssetImage>().having((a) => a.assetName, 'assetName', expectedAsset));
+            expect(img.fit, BoxFit.contain);
+            expect(img.color, isNull);
+            // Once precached, the raster frame renders directly rather than the placeholder vector painter.
+            expect(find.descendant(of: markInLockup, matching: find.byType(CustomPaint)), findsNothing);
+
+            // Exact original BrandLockup width, height, and gap geometry.
+            final drawn = 19 * 0.95 * textScale;
+            final expectedGlyphH = drawn * BrandLockup.glyphScale;
+            final glyphRect = tester.getRect(markInLockup);
+            final wordRect = tester.getRect(find.descendant(of: lockupFinder, matching: find.text('DSH')));
+            expect(glyphRect.height, closeTo(expectedGlyphH, 0.01));
+            expect(glyphRect.width, closeTo(expectedGlyphH * BrandMark.aspect, 0.01));
+            expect(wordRect.left - glyphRect.right, closeTo(drawn * BrandLockup.gapScale, 0.01));
+
+            // Lockup announces "DSH" once (glyph is decorative); standalone BrandMark stays accessible.
+            final lockupNode = tester.getSemantics(lockupFinder);
+            final labels = <String>[];
+            void collect(SemanticsNode n) {
+              final l = n.getSemanticsData().label;
+              if (l.isNotEmpty) labels.add(l);
+              n.visitChildren((c) {
+                collect(c);
+                return true;
+              });
+            }
+
+            collect(lockupNode);
+            expect(labels.expand((l) => l.split('\n')).where((s) => s.trim() == 'DSH').length, 1);
+
+            final standaloneNode = tester.getSemantics(find.byKey(const ValueKey('standalone-mark')));
+            expect(standaloneNode.getSemanticsData().label, 'DSH');
+
+            // Real rendered pixel ink check on standalone Android raster BrandMark.
+            late final ByteData pixels;
+            await tester.runAsync(() async {
+              final boundary = glyphBoundaryKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+              final rendered = await boundary.toImage(pixelRatio: 2.0);
+              pixels = (await rendered.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+              rendered.dispose();
+            });
+            final rgba = pixels.buffer.asUint8List();
+            var inkPixels = 0;
+            var blueSum = 0;
+            var redSum = 0;
+            for (var i = 0; i < rgba.length; i += 4) {
+              if (rgba[i + 3] > 24) {
+                inkPixels++;
+                redSum += rgba[i];
+                blueSum += rgba[i + 2];
+              }
+            }
+            expect(inkPixels, greaterThan(300), reason: 'Android $brightness BrandMark must paint real raster ink');
+            expect(blueSum / inkPixels, greaterThan(redSum / inkPixels + 20));
+          }
+        } finally {
+          sem.dispose();
+        }
+      },
+    );
+
+    testWidgets('non-Android, monochrome, tile, and preferVector keep vector CustomPaint', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildLightTheme().copyWith(platform: TargetPlatform.iOS),
+          home: const Row(children: [BrandMark(key: ValueKey('ios-color'), size: 24)]),
+        ),
+      );
+      expect(find.descendant(of: find.byKey(const ValueKey('ios-color')), matching: find.byType(Image)), findsNothing);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('ios-color')), matching: find.byType(CustomPaint)),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildLightTheme().copyWith(platform: TargetPlatform.android),
+          home: const Row(
+            children: [
+              BrandMark(key: ValueKey('android-mono'), size: 20, color: Colors.black),
+              BrandMark(key: ValueKey('android-tile'), size: 48, tile: true),
+              BrandLockup(key: ValueKey('android-share-vector'), fontSize: 17, preferVector: true),
+            ],
+          ),
+        ),
+      );
+      for (final key in const [ValueKey('android-mono'), ValueKey('android-tile'), ValueKey('android-share-vector')]) {
+        expect(find.descendant(of: find.byKey(key), matching: find.byType(Image)), findsNothing);
+        expect(find.descendant(of: find.byKey(key), matching: find.byType(CustomPaint)), findsOneWidget);
+      }
+    });
+  });
 }

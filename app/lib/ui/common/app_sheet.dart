@@ -323,9 +323,10 @@ class SheetDragHandle extends StatelessWidget {
 /// 弹层标题行:遵循共同退出策略;二级页保留左侧返回钮。
 /// 标题和右侧操作的可见边缘与 [kSheetGutter](20) 对齐。
 class SheetHeader extends StatelessWidget {
-  const SheetHeader(this.title, {super.key, this.actions = const [], this.maxLines = 1});
+  const SheetHeader(this.title, {super.key, this.leading, this.actions = const [], this.maxLines = 1});
 
   final String title;
+  final Widget? leading;
   final List<Widget> actions;
 
   /// As [SheetTitleBar.maxLines].
@@ -333,7 +334,7 @@ class SheetHeader extends StatelessWidget {
   static const buttonSize = SheetTitleBar.keySize;
 
   @override
-  Widget build(BuildContext context) => SheetTitleBar(title, actions: actions, maxLines: maxLines);
+  Widget build(BuildContext context) => SheetTitleBar(title, leading: leading, actions: actions, maxLines: maxLines);
 }
 
 /// 弹层内的分组:一块 card 玻璃,组内项之间 2px 间隙,不画分隔线

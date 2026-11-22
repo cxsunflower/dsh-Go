@@ -1,0 +1,124 @@
+--- a/node_modules/@deepseek-ai/dsh-api-terminal-controller/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-api-terminal-controller/lib/index.js
+@@ -611,6 +611,8 @@
+ 	if (target) Object.defineProperty(target, contextIn.name, descriptor);
+ 	done = true;
+ };
++// Private to this module. Remote request objects cannot supply process arguments.
++const collaborationProcess = Symbol("dsh-go collaboration process");
+ /** Typed Remote control of transient Session-owned terminal processes. */
+ let TerminalController = (() => {
+ 	let _classSuper = TypertRemoteService;
+@@ -814,6 +816,15 @@
+ 			if (owner === void 0) return [];
+ 			return [...owner.terminals.values(), ...owner.allocations.values()].map((terminal) => terminal.info);
+ 		}
++		/** Allocate a trusted bridge program in the same registry as terminal/attach. */
++		dshGoCreateTaskTerminal(agent, id, program, signal) {
++			return this.create(agent, {
++				id,
++				cols: Math.min(120, this.config.maxCols),
++				rows: Math.min(36, this.config.maxRows),
++				[collaborationProcess]: program
++			}, signal);
++		}
+ 		/**
+ 		* Allocate a user shell once for a caller-generated identity, without Agent sandbox or approval restrictions.
+ 		* @param agent - Session owner supplied by the Gateway.
+@@ -824,6 +835,7 @@
+ 		async create(agent, request, signal) {
+ 			this.lifetime.signal.throwIfAborted();
+ 			if (!/^[\w-]{1,128}$/u.test(request.id)) throw new Error("Invalid terminal identity");
++			if (request.id.startsWith("dsh-go-task-") && !request[collaborationProcess]) throw new Error("Task terminals must be opened by their owner");
+ 			this.dimensions(request.cols, request.rows);
+ 			const owner = this.owner(agent);
+ 			owner.lifetime.signal.throwIfAborted();
+@@ -980,17 +992,19 @@
+ 		}
+ 		async spawn(agent, owner, request, signal) {
+ 			const { subprocess, workingDirectory } = this.execution(agent);
+-			const cwd = await workingDirectory.ensure(agent, signal);
+-			const shell = request.shellPath === void 0 ? await resolveShell(subprocess, this.config.shell, signal) : (await this.shells(agent, signal)).find((candidate) => candidate.path === request.shellPath);
++			const program = request[collaborationProcess];
++			const cwd = program?.cwd ?? await workingDirectory.ensure(agent, signal);
++			// WebTerminalInfo is public. Only the spawn handle receives the CLI arguments.
++			const shell = program ? { path: program.argv[0], name: program.name, args: [] } : request.shellPath === void 0 ? await resolveShell(subprocess, this.config.shell, signal) : (await this.shells(agent, signal)).find((candidate) => candidate.path === request.shellPath);
+ 			if (shell === void 0) throw new Error("Selected shell is not available in this execution environment");
+ 			const handle = await subprocess.spawnTerminal({
+-				argv: [shell.path, ...shell.args],
++				argv: program?.argv ?? [shell.path, ...shell.args],
+ 				cwd,
+ 				cols: request.cols,
+ 				rows: request.rows,
+ 				terminalType: "xterm-256color",
+-				env: { DSH_SESSION_ID: agent.id },
+-				shellActivity: true,
++				env: { ...program?.env, DSH_SESSION_ID: agent.id },
++				shellActivity: !program,
+ 				graceMs: this.config.disposeGraceMs,
+ 				signal
+ 			});
+--- a/node_modules/node-pty/lib/worker/conoutSocketWorker.js
++++ b/node_modules/node-pty/lib/worker/conoutSocketWorker.js
+@@ -11,6 +11,8 @@
+ conoutSocket.setEncoding('utf8');
+ conoutSocket.connect(conoutPipeName, function () {
+     var server = (0, net_1.createServer)(function (workerSocket) {
++        // The parent connects once. Release the listener when this pipe drains.
++        server.close();
+         conoutSocket.pipe(workerSocket);
+     });
+     server.listen((0, conout_1.getWorkerPipeName)(conoutPipeName));
+--- a/node_modules/@deepseek-ai/dsh-subprocess-local/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-subprocess-local/lib/index.js
+@@ -942,6 +942,7 @@
+ 	managedRangeEmpty = false;
+ 	/** The spawned shell's start identity; scans stop adopting members once the root pid no longer carries it. */
+ 	rootIdentity;
++	windowsReady;
+ 	/**
+ 	* @param terminal - allocated node-pty process.
+ 	* @param inspector - platform process/session operations.
+@@ -959,11 +960,21 @@
+ 		this.onQuiescence = onQuiescence;
+ 		this.observeShellExit = observeShellExit;
+ 		this.pid = terminal.pid;
+-		try {
+-			this.rootIdentity = inspector.snapshot().tree(this.pid).find((member) => member.pid === this.pid);
+-		} catch (_rootIdentityUnavailable) {
+-			this.rootIdentity = void 0;
+-		}
++		const identify = () => {
++			this.pid = terminal.pid;
++			try {
++				this.rootIdentity = inspector.snapshot().tree(this.pid).find((member) => member.pid === this.pid);
++			} catch (_rootIdentityUnavailable) {
++				this.rootIdentity = void 0;
++			}
++		};
++		// Pinned node-pty sets the ConPTY child PID on ready_datapipe, before its first output.
++		if (platform === "win32" && this.pid === 0) {
++			this.windowsReady = new Promise((resolve) => terminal.once("ready_datapipe", () => {
++				identify();
++				resolve();
++			}));
++		} else identify();
+ 		this.done = this.outcome.promise;
+ 		const resume = () => {
+ 			if (!this.outputPaused) return;
+@@ -1021,6 +1032,7 @@
+ 		};
+ 	}
+ 	async inspectActivity() {
++		if (this.windowsReady && this.pid === 0 && !this.exited) return { state: "unknown", revision: this.activityRevision };
+ 		let state = this.quiescent ? "idle" : "unknown";
+ 		let revision = 0;
+ 		if (!this.quiescent) try {
+@@ -1208,6 +1220,7 @@
+ 		}
+ 	}
+ 	async closeOnce() {
++		if (this.windowsReady) await Promise.race([this.windowsReady, this.done]);
+ 		if (this.managedOwner !== void 0) {
+ 			try {
+ 				await this.closeManagedRange(this.managedOwner);

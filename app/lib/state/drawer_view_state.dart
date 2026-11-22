@@ -513,6 +513,14 @@ class DrawerScope {
   final String? workspaceLabel;
 }
 
+/// Reserved prefix for promptless terminal-only DSH owner sessions allocated
+/// for standalone external agent conversations. Filtered strictly by sessionId
+/// (never by title) so native drawer/search never show internal owners while
+/// keeping real Lead sessionIds untouched.
+const String reservedAgentOwnerSessionPrefix = 'dsh-go-agent-owner-';
+
+bool isReservedAgentOwnerSessionId(String sessionId) => sessionId.startsWith(reservedAgentOwnerSessionPrefix);
+
 /// Null until the list (and a selected workspace's members) have arrived.
 final drawerScopeProvider = Provider<DrawerScope?>((ref) {
   final sessions = ref.watch(sessionsProvider);
@@ -551,8 +559,14 @@ final drawerScopeProvider = Provider<DrawerScope?>((ref) {
       return null;
     }
     return DrawerScope(
-      sessions: cached.sessions,
-      bots: cached.bots,
+      sessions: [
+        for (final s in cached.sessions)
+          if (!isReservedAgentOwnerSessionId(s.sessionId)) s,
+      ],
+      bots: [
+        for (final s in cached.bots)
+          if (!isReservedAgentOwnerSessionId(s.sessionId)) s,
+      ],
       scoped: cached.scoped,
       readOnly: true,
       status: status,
@@ -565,7 +579,10 @@ final drawerScopeProvider = Provider<DrawerScope?>((ref) {
   final archived = registryCurrent && registry.ready ? registry.archivedSessionIds.toSet() : const <String>{};
   final inScope = [
     for (final s in all)
-      if (!archived.contains(s.sessionId) && (members == null || members.contains(s.sessionId))) s,
+      if (!isReservedAgentOwnerSessionId(s.sessionId) &&
+          !archived.contains(s.sessionId) &&
+          (members == null || members.contains(s.sessionId)))
+        s,
   ];
   final botOwned = ref.watch(dsBotOwnedSessionsProvider);
   final result = DrawerScope(

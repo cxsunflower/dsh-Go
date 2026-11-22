@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../state/agent_conversations_state.dart';
 import '../../state/connection_state.dart';
+import '../../state/drawer_view_state.dart' show isReservedAgentOwnerSessionId;
 import '../../state/hosts_state.dart';
 import '../../state/session_deletion_state.dart';
 import '../../state/session_search.dart';
@@ -15,9 +17,11 @@ import '../common/app_sheet.dart';
 import '../common/empty_view.dart';
 import '../common/fade_in.dart';
 import '../common/side_insets.dart';
+import '../common/segmented_pill.dart';
 import '../common/status_dot.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import 'drawer/agent_history_view.dart';
 import 'drawer/session_deletion.dart';
 import 'page_frame.dart';
 import 'sessions_drawer.dart' show sessionSelectionColor, sessionTitle;
@@ -32,9 +36,16 @@ class SessionSearchBar extends ConsumerWidget {
   final EdgeInsetsGeometry padding;
 
   Future<void> _open(BuildContext context, WidgetRef ref) async {
-    final sessionId = await showSessionSearch(context);
-    if (sessionId == null || !context.mounted) return;
+    final host = ref.read(activeHostProvider);
+    final sessionId = await showSessionSearch(
+      context,
+      onHistoryPick: ref.read(agentConversationCatalogProvider).value == null ? null : onClose,
+    );
+    if (sessionId == null || !context.mounted || ref.read(activeHostProvider) != host) return;
     ref.read(currentSessionProvider.notifier).select(sessionId);
+    if (ref.read(agentConversationCatalogProvider).value != null) {
+      ref.read(agentWorkbenchProvider.notifier).showNative(sessionId);
+    }
     onClose();
   }
 
@@ -79,12 +90,12 @@ class SessionSearchBar extends ConsumerWidget {
 }
 
 /// Opens the search page; resolves to the picked session id, or null.
-Future<String?> showSessionSearch(BuildContext context, {bool archivedOnly = false}) {
+Future<String?> showSessionSearch(BuildContext context, {bool archivedOnly = false, VoidCallback? onHistoryPick}) {
   return Navigator.of(context).push<String>(
     PageRouteBuilder<String>(
       transitionDuration: AppMotion.of(context, AppMotion.standard),
       reverseTransitionDuration: AppMotion.of(context, AppMotion.quick),
-      pageBuilder: (_, _, _) => SessionSearchPage(archivedOnly: archivedOnly),
+      pageBuilder: (_, _, _) => SessionSearchPage(archivedOnly: archivedOnly, onHistoryPick: onHistoryPick),
       transitionsBuilder: (_, animation, _, child) {
         final curved = CurvedAnimation(parent: animation, curve: AppMotion.enter, reverseCurve: AppMotion.exit);
         return FadeTransition(
@@ -104,7 +115,9 @@ Future<String?> showSessionSearch(BuildContext context, {bool archivedOnly = fal
 /// with an excerpt, archived conversations come last and can be restored.
 /// Pops with the picked session id.
 class SessionSearchPage extends ConsumerStatefulWidget {
-  const SessionSearchPage({super.key, this.now, this.archivedOnly = false});
+  const SessionSearchPage({super.key, this.now, this.archivedOnly = false, this.onHistoryPick});
+
+  final VoidCallback? onHistoryPick;
 
   /// Browse archived chats without first knowing a title or search keyword.
   final bool archivedOnly;
@@ -127,11 +140,12 @@ class SessionSearchPage extends ConsumerStatefulWidget {
 class _SessionSearchPageState extends ConsumerState<SessionSearchPage> {
   final _field = TextEditingController();
   final _focus = FocusNode();
+  bool _history = false;
 
   @override
   void initState() {
     super.initState();
-    _field.addListener(() => ref.read(sessionSearchProvider.notifier).setInput(_field.value));
+    _field.addListener(_updateNativeSearch);
   }
 
   @override
@@ -141,6 +155,21 @@ class _SessionSearchPageState extends ConsumerState<SessionSearchPage> {
     super.dispose();
   }
 
+  void _updateNativeSearch() {
+    if (!_history) ref.read(sessionSearchProvider.notifier).setInput(_field.value);
+  }
+
+  void _selectHistory(bool history) {
+    if (_history == history) return;
+    setState(() => _history = history);
+    _updateNativeSearch();
+  }
+
+  void _openHistoryResult() {
+    Navigator.of(context).pop();
+    widget.onHistoryPick?.call();
+  }
+
   void _clear() {
     _field.clear();
     _focus.requestFocus();
@@ -148,6 +177,11 @@ class _SessionSearchPageState extends ConsumerState<SessionSearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    // The input belongs to the route even while History replaces the DSH results.
+    ref.watch(sessionSearchProvider.notifier);
+    ref.listen(activeHostProvider, (previous, next) {
+      if (_history && previous != next) _field.clear();
+    });
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final padding = MediaQuery.paddingOf(context);
@@ -178,7 +212,9 @@ class _SessionSearchPageState extends ConsumerState<SessionSearchPage> {
                           focusNode: _focus,
                           onClear: _clear,
                           autofocus: !widget.archivedOnly,
-                          hint: widget.archivedOnly ? l10n.shellArchived : null,
+                          hint: widget.archivedOnly
+                              ? l10n.shellArchived
+                              : (_history ? l10n.agentSidebarHistorySearchHint : null),
                         );
                         // Wide: the field over the results' column, centred;
                         // the back key stays at the edge, like a page's.
@@ -205,12 +241,41 @@ class _SessionSearchPageState extends ConsumerState<SessionSearchPage> {
                     ),
                   ),
                 ),
-                Expanded(
-                  child: _SearchBody(
-                    now: widget.now,
-                    archivedOnly: widget.archivedOnly,
-                    onPick: (id) => Navigator.of(context).pop(id),
+                if (widget.onHistoryPick != null)
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: SessionSearchPage.sideFor(MediaQuery.sizeOf(context).width),
+                      vertical: 4,
+                    ),
+                    child: SegmentedPill<bool>(
+                      segments: [
+                        PillSegment(false, l10n.collabAgentDsh),
+                        PillSegment(true, l10n.agentSidebarTabHistory),
+                      ],
+                      selected: _history,
+                      onChanged: _selectHistory,
+                    ),
                   ),
+                Expanded(
+                  child: _history
+                      ? ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _field,
+                          builder: (context, value, _) {
+                            final side = SessionSearchPage.sideFor(MediaQuery.sizeOf(context).width);
+                            return AgentHistoryView(
+                              query: value,
+                              onClose: _openHistoryResult,
+                              now: widget.now,
+                              horizontalPadding: side,
+                              bottomPadding: padding.bottom + 24,
+                            );
+                          },
+                        )
+                      : _SearchBody(
+                          now: widget.now,
+                          archivedOnly: widget.archivedOnly,
+                          onPick: (id) => Navigator.of(context).maybePop(id),
+                        ),
                 ),
               ],
             ),
@@ -336,7 +401,10 @@ class _SearchBody extends ConsumerWidget {
     }
     if (sessions.value == null) return _Notice(icon: AppIcons.loading, title: l10n.shellLoadingChatsEllipsis);
 
-    final archived = ref.read(sessionsProvider.notifier).archivedSessions;
+    final archived = [
+      for (final session in ref.read(sessionsProvider.notifier).archivedSessions)
+        if (!isReservedAgentOwnerSessionId(session.sessionId)) session,
+    ];
     final results = !archivedOnly
         ? view.results
         : SessionSearchResults(

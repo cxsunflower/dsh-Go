@@ -16,8 +16,8 @@ import 'hosts_state.dart';
 import 'read_list_epoch.dart';
 import 'settings_state.dart';
 
-/// The source of a *display* snapshot. No endpoint token, password, header or
-/// credential value is retained. The format version separates future DTOs.
+/// A versioned digest of identity fields. Display snapshots and durable
+/// preferences share the encoding and select fields for their own lifetime.
 class ReadListIdentity {
   const ReadListIdentity(this.digest);
 
@@ -122,7 +122,13 @@ final readListLiveConnectionProvider = Provider<HostConnection?>((ref) {
   return connection;
 });
 
-final readListIdentityProvider = Provider<ReadListIdentity?>((ref) {
+typedef _HostIdentities = ({
+  ReadListIdentity display,
+  ReadListIdentity? preferences,
+  List<ReadListIdentity> Function()? previousInstall,
+});
+
+final _hostIdentitiesProvider = Provider<_HostIdentities?>((ref) {
   final selected = ref.watch(activeHostProvider);
   final epoch = ref.watch(readListCredentialEpochProvider);
   final connection = readListConnection(ref.watch(activeConnectionProvider), selected);
@@ -150,7 +156,8 @@ final readListIdentityProvider = Provider<ReadListIdentity?>((ref) {
           runtime.loaded &&
           (runtime.status.phase == RuntimePhase.installing || runtime.status.phase == RuntimePhase.notInstalled);
       rootEpoch.observe(resetting);
-      final root = ref.watch(localReadListRootProvider).value;
+      final resolvedRoot = ref.watch(localReadListRootProvider);
+      final root = resolvedRoot.value;
       final version = runtime.status.installedVersion;
       if (resetting || !runtime.loaded || root == null || version == null || version.isEmpty) return null;
       if (!ref.watch(settingsProvider.select((s) => s.loaded))) return null;
@@ -170,16 +177,25 @@ final readListIdentityProvider = Provider<ReadListIdentity?>((ref) {
         _ => null,
       };
       if (accountId == null || accountId.length > 256 || root.length > 4096 || version.length > 256) return null;
-      return ReadListIdentity.of([
+      ReadListIdentity localDisplay(int generation, int credentialEpoch) => ReadListIdentity.of([
         'local',
         root,
         version,
         runtime.status.mode.name,
-        rootEpoch.generation,
+        generation,
         account.phase.name,
         accountId,
-        epoch,
+        credentialEpoch,
       ]);
+      return (
+        display: localDisplay(rootEpoch.generation, epoch),
+        // The install process advanced its credential epoch once. Its root
+        // generation depended on whether the workbench observed installation.
+        previousInstall: epoch == 0 ? () => [localDisplay(0, 1), localDisplay(1, 1)] : null,
+        preferences: resolvedRoot.isLoading || resolvedRoot.hasError || root.isEmpty || accountId.trim().isEmpty
+            ? null
+            : ReadListIdentity.of(['local', root, account.phase.name, accountId]),
+      );
     case HostKind.ssh:
       final hosts = ref.watch(hostsProvider);
       final host = hosts.sshById(selected.id);
@@ -212,7 +228,25 @@ final readListIdentityProvider = Provider<ReadListIdentity?>((ref) {
       }
       if ((connection?.workingDirectory?.length ?? 0) > 4096) return null;
       final resolved = ref.watch(_resolvedDirectoriesProvider).observe(config.digest, connection);
-      return ReadListIdentity.of([config.digest, resolved]);
+      return (
+        display: ReadListIdentity.of([config.digest, resolved]),
+        previousInstall: null,
+        preferences: ReadListIdentity.of([
+          'ssh',
+          host.id,
+          host.host,
+          host.port,
+          host.user,
+          host.hostKeyType,
+          host.hostKeyFingerprint,
+          host.dshMode.name,
+          if (host.dshMode == SshDshMode.managed) ...[
+            host.launchCommand.trim(),
+            host.workingDirectory,
+          ] else
+            host.remotePort,
+        ]),
+      );
     case HostKind.relay:
       final account = ref.watch(relayAccountProvider);
       if (account.isLoading || account.hasError) return null;
@@ -235,15 +269,26 @@ final readListIdentityProvider = Provider<ReadListIdentity?>((ref) {
           (host.harnessVersion?.length ?? 0) > 256) {
         return null;
       }
-      return ReadListIdentity.of([
-        'relay',
-        server,
-        state.user!.id,
-        state.user!.provider,
-        host.id,
-        host.fingerprint,
-        host.harnessVersion,
-        epoch,
-      ]);
+      final owner = ['relay', server, state.user!.id, state.user!.provider, host.id, host.fingerprint];
+      return (
+        display: ReadListIdentity.of([...owner, host.harnessVersion, epoch]),
+        previousInstall: null,
+        preferences: state.user!.id.trim().isEmpty ? null : ReadListIdentity.of(owner),
+      );
   }
 });
+
+final readListIdentityProvider = Provider<ReadListIdentity?>((ref) => ref.watch(_hostIdentitiesProvider)?.display);
+
+/// The verified owner of durable host preferences. Display snapshots have
+/// shorter lifetimes (credential changes, engine upgrades and resolved cwd).
+final verifiedHostPreferenceIdentityProvider = Provider<ReadListIdentity?>(
+  (ref) => ref.watch(_hostIdentitiesProvider)?.preferences,
+);
+
+/// Historical display keys derivable from this verified local install and
+/// account. Used only to migrate user preferences and unbound draft data.
+List<ReadListIdentity> verifiedLocalInstallDisplayIdentities(Ref ref) {
+  final identities = ref.read(_hostIdentitiesProvider);
+  return identities?.preferences == null ? const [] : identities?.previousInstall?.call() ?? const [];
+}

@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../performance/performance_state.dart';
+import '../../../state/agent_conversations_state.dart' show visibleNativeSessionProvider;
 import '../../../state/android_features.dart';
 import '../../../state/ask_ai.dart' show askAiAvailableProvider;
 import '../../../state/engine_settings_state.dart';
@@ -18,7 +19,6 @@ import '../../../state/hosts_state.dart';
 import '../../../state/phone_state.dart';
 import '../../../state/plugin_config/plugin_config_state.dart';
 import '../../../state/plugins_state.dart';
-import '../../../state/sessions_state.dart';
 import '../../../state/workshop_dependencies.dart' show workshopOriginProvider;
 import '../../common/app_sheet.dart' show groupTitleStyle;
 import '../../common/ask_ai.dart';
@@ -71,7 +71,7 @@ String? unavailableReason(WidgetRef ref, SpotCondition? condition, L10n l10n) {
     SpotCondition.localHost => ref.watch(activeHostProvider).isLocal,
     SpotCondition.phoneControlOn => ref.watch(phoneProvider.select((s) => !s.loaded || s.status.enabled)),
     SpotCondition.nativeUi => ref.watch(askAiAvailableProvider),
-    SpotCondition.openChat => ref.watch(currentSessionProvider) != null,
+    SpotCondition.openChat => ref.watch(visibleNativeSessionProvider) != null,
     SpotCondition.workshopBuilt => ref.watch(workshopOriginProvider) != null,
     SpotCondition.animationsOn =>
       !ref.watch(performanceDefaultsProvider.select((d) => d.reduceMotion)) &&
@@ -130,7 +130,7 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
 
   void _openSpot(SettingSpot spot, {required bool available}) {
     _remember();
-    final session = ref.read(currentSessionProvider);
+    final session = ref.read(visibleNativeSessionProvider);
     if (available) {
       unawaited(openSpot(context, spot, sessionId: session));
       return;
@@ -144,7 +144,7 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
 
   void _openFeature(FeatureItem item) {
     _remember();
-    final session = ref.read(currentSessionProvider);
+    final session = ref.read(visibleNativeSessionProvider);
     if (item.native case final page?) {
       unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page(session))));
     } else if (item.action case final action?) {
@@ -170,7 +170,7 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
       ios: ref.watch(operatingSystemProvider) == 'ios',
     );
     final hits = query.trim().isEmpty ? const <SearchHit>[] : search(androidFeatures: androidFeatures);
-    final session = ref.watch(currentSessionProvider);
+    final session = ref.watch(visibleNativeSessionProvider);
     return AppPage(
       title: l10n.searchSettingsHint,
       hero: Padding(

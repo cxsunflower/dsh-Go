@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../share_code/guest_fs.dart';
 import 'connection_state.dart';
+import 'drawer_view_state.dart' show isReservedAgentOwnerSessionId;
 import 'hosts_state.dart';
 import 'sessions_state.dart';
 
@@ -195,8 +196,16 @@ SessionSearchResults deriveSessionSearchResults({
 }) {
   final terms = searchTerms(query);
   if (terms.isEmpty) return SessionSearchResults.empty;
+  final visibleSessions = [
+    for (final s in sessions)
+      if (!isReservedAgentOwnerSessionId(s.sessionId)) s,
+  ];
+  final visibleArchived = [
+    for (final s in archived)
+      if (!isReservedAgentOwnerSessionId(s.sessionId)) s,
+  ];
   final folders = {
-    for (final s in [...sessions, ...archived]) folderLabel(s.cwd),
+    for (final s in [...visibleSessions, ...visibleArchived]) folderLabel(s.cwd),
   };
   final showFolders = folders.length > 1;
   final snippets = <String, String>{};
@@ -234,8 +243,8 @@ SessionSearchResults deriveSessionSearchResults({
 
   return SessionSearchResults(
     terms: terms,
-    active: section(sessions, false),
-    archived: section(archived, true),
+    active: section(visibleSessions, false),
+    archived: section(visibleArchived, true),
     showFolders: showFolders,
   );
 }
@@ -729,7 +738,10 @@ Future<({List<ContentHit> items, bool hasMore})?> _searchHostUserCorpus(Ref ref,
   if (!sessionsAsync.hasValue) return null;
   final sessions = sessionsAsync.value;
   final archived = ref.read(sessionsProvider.notifier).archivedSessions;
-  final all = <SessionSummary>[...?sessions, ...archived];
+  final all = <SessionSummary>[
+    for (final s in [...?sessions, ...archived])
+      if (!isReservedAgentOwnerSessionId(s.sessionId)) s,
+  ];
   if (all.isEmpty) return null;
 
   GuestFs? guestFs;
@@ -1057,8 +1069,14 @@ SessionSearchView buildSessionSearchView(
 
 final sessionSearchViewProvider = Provider.autoDispose<SessionSearchView>((ref) {
   final state = ref.watch(sessionSearchProvider);
-  final sessions = ref.watch(sessionsProvider).value ?? const <SessionSummary>[];
-  final archived = ref.read(sessionsProvider.notifier).archivedSessions;
+  final sessions = [
+    for (final s in ref.watch(sessionsProvider).value ?? const <SessionSummary>[])
+      if (!isReservedAgentOwnerSessionId(s.sessionId)) s,
+  ];
+  final archived = [
+    for (final s in ref.read(sessionsProvider.notifier).archivedSessions)
+      if (!isReservedAgentOwnerSessionId(s.sessionId)) s,
+  ];
   return buildSessionSearchView(state, sessions: sessions, archived: archived);
 });
 

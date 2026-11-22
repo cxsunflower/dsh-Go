@@ -6,13 +6,21 @@ import 'dart:io';
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/pets/pet_signals.dart';
 import 'package:dsh_app/pets/pet_state.dart';
+import 'package:dsh_app/state/agent_conversations_state.dart';
+import 'package:dsh_app/state/agent_launch_profiles.dart';
+import 'package:dsh_app/state/agent_profile_launch.dart';
 import 'package:dsh_app/state/chat_state.dart';
+import 'package:dsh_app/state/new_chat_modes.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/draft_store.dart';
 import 'package:dsh_app/state/drawer_view_state.dart';
+import 'package:dsh_app/state/features_state.dart' show agentPresetsProvider;
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/models_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
+import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
+import 'package:dsh_app/ui/chat/model_sheet.dart' show ModelChip;
 import 'package:dsh_app/ui/chat/widgets/notice_row.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -46,13 +54,28 @@ class _HeldSessions extends FakeSessions {
   }
 }
 
+// Exercise SessionsController.createForConnection on the loopback host while
+// keeping the session list (and its unrelated subscriptions) fixed.
+class _ProfileSessions extends SessionsController {
+  @override
+  Future<List<SessionSummary>> build() async => [];
+
+  @override
+  Future<void> refresh() async {}
+}
+
 class _CreationHarness {
   _CreationHarness(this.h, this.sessions, this.overrides);
   final SyncHarness h;
   final _HeldSessions sessions;
   final List<Override> overrides;
 
-  static Future<_CreationHarness> start(WidgetTester tester, {ReplyHold? hold}) async {
+  static Future<_CreationHarness> start(
+    WidgetTester tester, {
+    ReplyHold? hold,
+    SessionsController? sessionController,
+    List<Override> catalogs = const [],
+  }) async {
     usePhoneView(tester);
     mockClipboard(tester);
     final ui = ChatHarness();
@@ -62,9 +85,11 @@ class _CreationHarness {
       for (final override in ui.overrides)
         if (override.origin != activeConnectionProvider &&
             override.origin != chatProvider &&
-            override.origin != sessionsProvider)
+            override.origin != sessionsProvider &&
+            !catalogs.any((entry) => entry.origin == override.origin))
           override,
-      sessionsProvider.overrideWith(() => sessions),
+      ...catalogs,
+      sessionsProvider.overrideWith(() => sessionController ?? sessions),
     ];
     late SyncHarness h;
     await tester.runAsync(
@@ -139,6 +164,29 @@ class _CreationHarness {
 
 const _model = ModelSelection(provider: 'provider', model: 'first-model');
 const _nextModel = ModelSelection(provider: 'provider', model: 'next-model');
+const _profileSelection = ModelSelection(provider: 'custom-route', model: 'shared-model', reasoningEffort: 'high');
+const _profileCatalog = ModelCatalog(
+  defaultSelection: _profileSelection,
+  routableProviders: ['custom-route'],
+  groups: [
+    ProviderGroup('custom-route', 'Gateway', [
+      ModelInfo(
+        provider: 'custom-route',
+        id: 'shared-model',
+        name: 'Gateway model',
+        efforts: [ReasoningEffort('high', 'High', null)],
+      ),
+    ]),
+  ],
+  failures: [],
+);
+const _profile = AgentLaunchProfile(
+  id: 'review',
+  name: 'Reviewer',
+  agent: 'dsh',
+  selection: _profileSelection,
+  preset: 'minimal',
+);
 
 void _expectPrompt(_CreationHarness c, String sessionId, String text) {
   expect(fixture.writes(c.h), ['session/prompt']);
@@ -149,6 +197,142 @@ void _expectPrompt(_CreationHarness c, String sessionId, String text) {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('native launch profile sends its workspace, preset and full model route before its first prompt', (
+    tester,
+  ) async {
+    final c = await _CreationHarness.start(
+      tester,
+      sessionController: _ProfileSessions(),
+      catalogs: [
+        modelCatalogProvider.overrideWith((_) async => _profileCatalog),
+        agentPresetsProvider.overrideWith(
+          (_) async => const [AgentPresetInfo(id: 'standard', isDefault: true), AgentPresetInfo(id: 'minimal')],
+        ),
+      ],
+    );
+    try {
+      c.h.host.handlers['session/create'] = (_) => {
+        'ok': true,
+        'value': {'sessionId': 'S'},
+      };
+      c.h.host.handlers['agentPresets/select'] = (_) => {'ok': true, 'value': 'minimal'};
+      const workspace = Workspace(workspaceId: 'profile-ws', path: '/profile', title: 'Profile', sessionIds: []);
+      final openSession = c.h.host.onOpen!;
+      c.h.host.onOpen = (socket, id, endpoint, payload) {
+        if (endpoint == 'workspace/follow') {
+          socket.item(id, {
+            'type': 'baseline',
+            'value': {
+              'items': [
+                {'workspaceId': workspace.workspaceId, 'path': workspace.path, 'title': workspace.title},
+              ],
+            },
+          });
+        } else {
+          openSession(socket, id, endpoint, payload);
+        }
+      };
+      final ref = tester.state<ConsumerState<ChatScreen>>(find.byType(ChatScreen)).ref;
+      final key = startAgentLaunchProfile(ref, _profile, workspace: workspace);
+      await tester.pump();
+      await c.typeAndSend(tester, 'review my change');
+      await fixture.settleIo(tester, () => c.h.container.read(chatProvider('S')).model != null);
+      await c.baseline(tester, 'S');
+      await fixture.settleIo(tester, () => fixture.writes(c.h).isNotEmpty);
+      final writes = c.h.host.rpcCalls
+          .where(
+            (call) => const {
+              'session/create',
+              'agentPresets/select',
+              'session/selectModel',
+              'session/prompt',
+            }.contains(call['method']),
+          )
+          .toList();
+      expect(writes.map((call) => call['method']), [
+        'session/create',
+        'agentPresets/select',
+        'session/selectModel',
+        'session/prompt',
+      ]);
+      final args = [for (final call in writes) (call['payload'] as Map)['args']];
+      expect(args[0], {
+        'request': {'workspaceId': workspace.workspaceId},
+      });
+      expect(args[1], {'agentId': 'S', 'agentPreset': 'minimal'});
+      expect(args[2], {
+        'request': {'sessionId': 'S', ..._profileSelection.toJson()},
+      });
+      _expectPrompt(c, 'S', 'review my change');
+      final tab = c.h.container.read(agentWorkbenchProvider).activeTab!;
+      expect((tab.key, tab.displayName, tab.dshSessionId), (key, _profile.name, 'S'));
+      expect(c.h.container.read(draftNewChatModesProvider(key)).isEmpty, isTrue);
+      expect(c.h.container.read(dshDraftModelsProvider), isEmpty);
+    } finally {
+      await c.close(tester);
+    }
+  });
+
+  testWidgets('a changed host catalog rejects the old profile and allows model and preset reselection before sending', (
+    tester,
+  ) async {
+    var catalog = _profileCatalog;
+    var presets = const [AgentPresetInfo(id: 'standard', isDefault: true), AgentPresetInfo(id: 'minimal')];
+    final c = await _CreationHarness.start(
+      tester,
+      catalogs: [
+        modelCatalogProvider.overrideWith((_) async => catalog),
+        agentPresetsProvider.overrideWith((_) async => presets),
+      ],
+    );
+    try {
+      c.h.host.handlers['agentPresets/select'] = (args) => {'ok': true, 'value': args['agentPreset']};
+      final ref = tester.state<ConsumerState<ChatScreen>>(find.byType(ChatScreen)).ref;
+      final key = startAgentLaunchProfile(ref, _profile);
+      catalog = testCatalog;
+      presets = const [
+        AgentPresetInfo(id: 'standard', isDefault: true),
+        AgentPresetInfo(id: 'new-role', name: 'Updated role'),
+      ];
+      ref.invalidate(modelCatalogProvider);
+      ref.invalidate(agentPresetsProvider);
+      await pumpFrames(tester);
+      expect(() => startAgentLaunchProfile(ref, _profile), throwsA(isA<AgentLaunchProfileUnavailable>()));
+      expect(ref.read(agentWorkbenchProvider).activeKey, key);
+      expect(c.sessions.pending, isEmpty);
+      expect(fixture.writes(c.h), isEmpty);
+
+      await tester.tap(find.byType(ModelChip));
+      await pumpFrames(tester);
+      await tester.tap(find.byKey(const ValueKey('deepseek-official\u0000deepseek-flash')));
+      await pumpFrames(tester);
+      await tester.binding.handlePopRoute();
+      await pumpFrames(tester);
+      await tester.tap(find.byKey(const ValueKey('new-chat-preset')));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Updated role').last);
+      await pumpFrames(tester);
+      final updated = ref.read(dshDraftModelsProvider)[key]!;
+      expect(
+        (updated.provider, updated.model, updated.reasoningEffort),
+        ('deepseek-official', 'deepseek-flash', 'high'),
+      );
+      expect(ref.read(draftNewChatModesProvider(key)).preset, 'new-role');
+      await c.typeAndSend(tester, 'send with updated choices');
+      c.sessions.finish(0);
+      await fixture.settleIo(tester, () => c.h.methods.contains('session/selectModel'));
+      await c.baseline(tester, 'S');
+      await fixture.settleIo(tester, () => fixture.writes(c.h).isNotEmpty);
+      Map argsOf(String method) =>
+          (c.h.host.rpcCalls.singleWhere((call) => call['method'] == method)['payload'] as Map)['args'] as Map;
+      expect(argsOf('agentPresets/select'), {'agentId': 'S', 'agentPreset': 'new-role'});
+      expect(argsOf('session/selectModel')['request'], {'sessionId': 'S', ...updated.toJson()});
+      _expectPrompt(c, 'S', 'send with updated choices');
+    } finally {
+      await c.close(tester);
+    }
+  });
 
   testWidgets('a new chat is filed only after its own creation succeeds', (tester) async {
     final c = await _CreationHarness.start(tester);
@@ -217,6 +401,64 @@ void main() {
       _expectPrompt(c, 'T', 'T B');
       expect(c.drafts['new']!.text, 'new A');
       expect(tester.takeException(), isNull);
+    } finally {
+      await c.close(tester);
+    }
+  });
+
+  testWidgets('a late create from host A cannot bind or clear host B’s native draft', (tester) async {
+    final c = await _CreationHarness.start(tester);
+    try {
+      final container = c.h.container;
+      const dsh = AgentConversationAgent(id: 'dsh');
+      final a = container.read(agentWorkbenchProvider.notifier).newDraft(dsh);
+      await tester.pump();
+      container.read(draftNewChatModesProvider(a).notifier).selectPermission('read-only');
+      await c.typeAndSend(tester, 'waiting on host A');
+      expect(c.sessions.pending, hasLength(1));
+      container.read(activeHostProvider.notifier).select(const HostRef.ssh('host-b'));
+      await pumpFrames(tester);
+      final b = container.read(agentWorkbenchProvider.notifier).newDraft(dsh);
+      await tester.pump();
+      container.read(draftNewChatModesProvider(b).notifier).selectPermission('read-only');
+      await tester.enterText(find.byType(TextField), 'on host B');
+      c.sessions.finish(0);
+      await pumpFrames(tester);
+      expect(c.selected, isNull);
+      expect(container.read(agentWorkbenchProvider).activeKey, b);
+      expect(c.input(tester), 'on host B');
+      expect(container.read(draftNewChatModesProvider(b)).permission, 'read-only');
+      expect(container.read(owedSetupsProvider), isEmpty);
+      expect(fixture.writes(c.h), isEmpty);
+    } finally {
+      await c.close(tester);
+    }
+  });
+
+  testWidgets('switching between two native draft tabs retires a held create even on return', (tester) async {
+    final c = await _CreationHarness.start(tester);
+    try {
+      final container = c.h.container;
+      final tabs = container.read(agentWorkbenchProvider.notifier);
+      const agent = AgentConversationAgent(id: 'dsh');
+      final a = tabs.newDraft(agent);
+      await tester.pump();
+      container.read(draftNewChatModesProvider(a).notifier).selectPermission('read-only');
+      await c.typeAndSend(tester, 'draft A');
+      final b = tabs.newDraft(agent);
+      await tester.pump();
+      container.read(draftNewChatModesProvider(b).notifier).selectPreset('minimal');
+      await tester.enterText(find.byType(TextField), 'draft B');
+      tabs.activate(a);
+      c.sessions.finish(0);
+      await pumpFrames(tester);
+      expect(c.selected, isNull);
+      expect(c.input(tester), 'draft A');
+      expect(c.drafts['new:$b']!.text, 'draft B');
+      expect(container.read(draftNewChatModesProvider(a)).permission, 'read-only');
+      expect(container.read(draftNewChatModesProvider(b)).preset, 'minimal');
+      expect(container.read(owedSetupsProvider), isEmpty);
+      expect(fixture.writes(c.h), isEmpty);
     } finally {
       await c.close(tester);
     }

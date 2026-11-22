@@ -3,6 +3,7 @@
 // running a scripted model), a team, and fakes for the team panel.
 
 import 'package:dsh_app/state/agents_state.dart';
+import 'package:dsh_app/state/collaboration_state.dart';
 import 'package:dsh_app/state/plugins_state.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -238,15 +239,54 @@ class FakeInstalled extends InstalledPluginsController {
 
 const teamBundleOff = PluginBundle(name: agentTeamBundle, official: true, optional: true, availability: 'installation');
 
+/// Simulates a legacy/unpatched host whose `/dsh-go/v1/collaboration` route is
+/// absent (returns `null` without making any network requests or timers).
+class LegacyCollaborationBackend implements CollaborationBackend {
+  const LegacyCollaborationBackend();
+
+  @override
+  Future<CollaborationBoard?> board(String leadId) async => null;
+
+  @override
+  Future<CollaborationTask> createTask(
+    String leadId, {
+    required String requestId,
+    required String title,
+    required String description,
+    required String agent,
+    List<String> blockedBy = const [],
+    bool write = false,
+    String? sourceTaskId,
+  }) => throw const DshRemoteException('route-not-found', 'Collaboration unsupported on legacy host');
+
+  @override
+  Future<CollaborationTask> updateTask(
+    String leadId,
+    String taskId, {
+    required String action,
+    required String requestId,
+  }) => throw const DshRemoteException('route-not-found', 'Collaboration unsupported on legacy host');
+
+  @override
+  Future<List<CollaborationItem>> transcript(String leadId, String taskId) =>
+      throw const DshRemoteException('route-not-found', 'Collaboration unsupported on legacy host');
+
+  @override
+  Future<String> sendLeadGoal(String leadId, String text, {String? requestId}) =>
+      throw const DshRemoteException('route-not-found', 'Collaboration unsupported on legacy host');
+}
+
 /// Overrides for a page that reads the agents state of [sessions].
 List<Override> agentsOverrides(
   Map<String, SessionSummary> sessions, {
   TeamSnapshot? team,
   List<TeamMessage> messages = const [],
   FakeInstalled? installed,
+  CollaborationBackend? collaboration = const LegacyCollaborationBackend(),
 }) => [
   hostSessionsProvider.overrideWithValue(sessions),
   teamProvider.overrideWith2((leadId) => FakeTeam(leadId, team)),
   teamMessagesProvider.overrideWith((ref, leadId) async => TeamMessagesSnapshot(messages: messages)),
   installedPluginsProvider.overrideWith(() => installed ?? FakeInstalled(const [])),
+  collaborationBackendProvider.overrideWithValue(collaboration),
 ];

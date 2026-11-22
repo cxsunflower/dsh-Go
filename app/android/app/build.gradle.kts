@@ -22,7 +22,7 @@ val hasWholeReleaseKey = listOf("storeFile", "keyAlias").all { !keyProps.getProp
 // Side-by-side test builds (tooling/build-apk.sh --side): their own package and launcher
 // name, so they install next to the released app instead of over it. Same signing key.
 val sideBuild = providers.environmentVariable("DSH_SIDE_BUILD").orNull == "1"
-val sideSuffix = ".test"
+val sideSuffix = providers.environmentVariable("DSH_SIDE_SUFFIX").getOrElse(".test")
 // Static shortcuts name their target package literally; a side build's release
 // resources get a copy naming its own (registered further down).
 abstract class SideShortcuts : DefaultTask() {

@@ -18,7 +18,7 @@ import 'brand_glyph.g.dart';
 /// - [color]: one flat tint (a quiet footer, white on the poster card).
 /// - [tile]: the launcher tile, the glyph on the icon's gradient rounded square.
 class BrandMark extends StatelessWidget {
-  const BrandMark({super.key, this.size = 28, this.color, this.tile = false});
+  const BrandMark({super.key, this.size = 28, this.color, this.tile = false, this.preferVector = false});
 
   /// Height of the glyph (its width is [aspect] × this), or the side of the tile when
   /// [tile] is true.
@@ -29,6 +29,17 @@ class BrandMark extends StatelessWidget {
 
   /// Draw the launcher tile (splash, about, update).
   final bool tile;
+
+  /// Force the vector painter even for the ordinary colour glyph on Android
+  /// (used by synchronous offscreen captures such as [ShareCard]).
+  final bool preferVector;
+
+  /// Bundled light/dark transparent rasters generated from the exact official
+  /// `assets/brand/glyph-light.svg` and `glyph-dark.svg` masters, used for the
+  /// ordinary colour glyph on Android where `_BrandPainter._glass` can render
+  /// blank on device surfaces.
+  static const lightRasterAsset = 'assets/brand/agents/dsh-light.png';
+  static const darkRasterAsset = 'assets/brand/agents/dsh-dark.png';
 
   /// Width / height of the glyph.
   static const aspect = BrandGlyph.aspect;
@@ -48,20 +59,33 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final style = tile
         ? _Style.tile
         : color != null
         ? _Style.mono
-        : Theme.of(context).brightness == Brightness.dark
+        : dark
         ? _Style.dark
         : _Style.light;
+    final markSize = tile ? Size.square(size) : Size(size * aspect, size);
+    final useAndroidRaster = !tile && color == null && !preferVector && theme.platform == TargetPlatform.android;
+    final Widget glyph = useAndroidRaster
+        ? SizedBox.fromSize(
+            size: markSize,
+            child: Image.asset(
+              dark ? darkRasterAsset : lightRasterAsset,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+              isAntiAlias: true,
+              excludeFromSemantics: true,
+            ),
+          )
+        : CustomPaint(size: markSize, painter: _BrandPainter(style, color));
     return Semantics(
       label: AppInfo.wordmark,
       image: true,
-      child: CustomPaint(
-        size: tile ? Size.square(size) : Size(size * aspect, size),
-        painter: _BrandPainter(style, color),
-      ),
+      child: glyph,
     );
   }
 }
@@ -129,6 +153,7 @@ class BrandLockup extends StatelessWidget {
     this.label = AppInfo.wordmark,
     this.color,
     this.glyphColor,
+    this.preferVector = false,
   });
 
   /// The lockup's size; the word is set at 0.95 × this unless [fontSize] is given.
@@ -144,6 +169,9 @@ class BrandLockup extends StatelessWidget {
 
   /// A flat glyph tint instead of the colour glyph.
   final Color? glyphColor;
+
+  /// Forwarded to [BrandMark.preferVector].
+  final bool preferVector;
 
   /// Glyph height / word size.
   static const glyphScale = 1.25;
@@ -182,7 +210,9 @@ class BrandLockup extends StatelessWidget {
           // A baseline this far below the glyph's top puts its visual centre on the
           // word's x-height (or cap-height) centre when the row aligns baselines.
           baseline: glyph * BrandMark.visualCentre.dy + centreRise(label, drawn),
-          child: BrandMark(size: glyph, color: glyphColor),
+          child: ExcludeSemantics(
+            child: BrandMark(size: glyph, color: glyphColor, preferVector: preferVector),
+          ),
         ),
         SizedBox(width: drawn * gapScale),
         Text(

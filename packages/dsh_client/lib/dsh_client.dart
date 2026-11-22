@@ -13,9 +13,11 @@
 /// * [ChatTranscript] — optional reducer from events to chat items.
 library;
 
+export 'src/agent_conversations_api.dart';
 export 'src/agents_api.dart';
 export 'src/carrier.dart';
 export 'src/client_inventory_api.dart';
+export 'src/collaboration_api.dart';
 export 'src/companion_api.dart';
 export 'src/companion_recall_api.dart';
 export 'src/companion_signals.dart';
@@ -31,6 +33,7 @@ export 'src/editors_api.dart';
 export 'src/errors.dart';
 export 'src/features_api.dart';
 export 'src/files_api.dart';
+export 'src/json.dart' show uuidV4;
 export 'src/media_meta.dart';
 export 'src/goals_api.dart';
 export 'src/messages_api.dart';

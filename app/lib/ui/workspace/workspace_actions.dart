@@ -2,8 +2,6 @@
 // management page: add one (folder picker → `workspace/create`), and the
 // per-workspace sheet (rename, pin, group, new conversation there, remove).
 
-import 'dart:async';
-
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -348,10 +346,3 @@ Future<String?> askGroupName(BuildContext context) => showTextPrompt(
   maxLength: 24,
   validate: (v) => v.isEmpty ? context.l10n.remoteWorkspaceNameRequired : null,
 );
-
-/// Shows [workspaceId] in the drawer and opens a new conversation (created
-/// there on the first message).
-void startConversationIn(WidgetRef ref, String workspaceId) {
-  unawaited(ref.read(workspacePrefsProvider.notifier).select(workspaceId));
-  ref.read(currentSessionProvider.notifier).select(null);
-}

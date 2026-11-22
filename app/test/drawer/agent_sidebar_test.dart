@@ -1,0 +1,766 @@
+import 'package:dsh_app/state/adaptive_layout_state.dart';
+import 'package:dsh_app/state/agent_conversations_state.dart';
+import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/drawer_view_state.dart';
+import 'package:dsh_app/state/session_search.dart';
+import 'package:dsh_app/state/workspaces_state.dart';
+import 'package:dsh_app/ui/agents/agent_conversation_tab_bar.dart';
+import 'package:dsh_app/ui/common/capsule_chip.dart';
+import 'package:dsh_app/ui/shell/drawer/agent_history_view.dart';
+import 'package:dsh_app/ui/shell/drawer/agent_sidebar_widgets.dart';
+import 'package:dsh_app/ui/shell/drawer/mixed_conversation_list.dart';
+import 'package:dsh_app/ui/shell/home_shell.dart';
+import 'package:dsh_app/ui/shell/session_search_page.dart';
+import 'package:dsh_app/ui/shell/sessions_drawer.dart';
+import 'package:dsh_app/ui/theme/glass.dart';
+import 'package:dsh_app/ui/workspace/workspace_switcher.dart';
+import 'package:dsh_client/dsh_client.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../search/support.dart' show FakeContentSearch;
+import '../shell/golden_harness.dart';
+import '../workspace/support.dart';
+import 'support.dart';
+
+class _SidebarAgentBackend implements AgentConversationBackend {
+  _SidebarAgentBackend({this.agents, List<AgentConversation> historyRows = const [], this.onCreate})
+    : historyRows = List<AgentConversation>.of(historyRows);
+
+  final List<AgentConversationAgent>? agents;
+  List<AgentConversation> historyRows;
+  final Future<AgentConversation> Function(String agent, String? prompt)? onCreate;
+
+  @override
+  Future<List<AgentConversationAgent>?> catalog() async => agents;
+
+  @override
+  Future<AgentConversationPage> history(AgentHistoryQuery query) async => AgentConversationPage(
+    conversations: [
+      for (final row in historyRows)
+        if ((query.cwd == null || row.cwd == query.cwd) &&
+            (query.agent == null || row.agent == query.agent) &&
+            row.title.contains(query.query ?? '')) row,
+    ],
+  );
+
+  @override
+  Future<AgentConversation> create({
+    required String requestId,
+    required String agent,
+    String? cwd,
+    String? workspaceId,
+    String? model,
+    String surface = 'chat',
+    String? prompt,
+  }) => onCreate != null ? onCreate!(agent, prompt) : throw UnimplementedError();
+
+  @override
+  Future<AgentConversation> resume(String id, {required String requestId, String surface = 'chat'}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<CollaborationItem>> transcript(String id) async => const [];
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
+Future<(DrawerHost, ProviderContainer)> _pumpSidebar(
+  WidgetTester tester, {
+  required _SidebarAgentBackend backend,
+  DrawerHost? drawerHost,
+  SessionContentSearch? contentSearch,
+  Brightness brightness = Brightness.light,
+  Size surfaceSize = const Size(390, 844),
+  double textScale = 1.0,
+  bool initiallyOpen = true,
+  Map<String, Object> prefs = const {},
+}) async {
+  SharedPreferences.setMockInitialValues(prefs);
+  final host = drawerHost ?? DrawerHost();
+  final midnight = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+  host.seedSession('lead-1', 'Lead Orchestrator', midnight.add(const Duration(seconds: 4)), running: true);
+  host.seedSession('s-normal', 'Normal DSH Chat', midnight.add(const Duration(seconds: 2)));
+  // Reserved terminal-only DSH owner (cold, blank=false) must NEVER appear in drawer or search.
+  host.seedSession('dsh-go-agent-owner-0001', 'Owner Ghost', midnight.add(const Duration(seconds: 3)));
+  host.pinned = ['lead-1'];
+
+  tester.view.devicePixelRatio = 2;
+  tester.view.physicalSize = Size(surfaceSize.width * 2, surfaceSize.height * 2);
+  tester.view.padding = const FakeViewPadding(top: 24 * 2, bottom: 16 * 2);
+  tester.view.viewPadding = const FakeViewPadding(top: 24 * 2, bottom: 16 * 2);
+  addTearDown(tester.view.reset);
+
+  await tester.pumpWidget(
+    goldenApp(
+      brightness: brightness,
+      home: Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: HomeShell(chatBuilder: (_) => const SizedBox.expand(), initiallyOpen: initiallyOpen),
+        ),
+      ),
+      overrides: [
+        ...workspaceOverrides(host, prefs: const WorkspacePrefs(loaded: true), current: 's-normal'),
+        agentConversationBackendProvider.overrideWithValue(backend),
+        if (contentSearch != null) sessionContentSearchProvider.overrideWithValue(contentSearch),
+      ],
+    ),
+  );
+  await _settle(tester);
+  final container = ProviderScope.containerOf(tester.element(find.byType(HomeShell)));
+  final client = container.read(activeConnectionProvider).value!.client;
+  addTearDown(client.close);
+  return (host, container);
+}
+
+void main() {
+  test('native search filters reserved dsh-go-agent-owner- sessionId while keeping Lead and normal sessions', () {
+    final now = DateTime.utc(2026, 11, 21, 7, 0);
+    final results = deriveSessionSearchResults(
+      query: 'chat',
+      sessions: [
+        SessionSummary(
+          sessionId: 'dsh-go-agent-owner-deadbeef',
+          updatedAt: now,
+          running: false,
+          blank: false,
+          agentAvailable: false,
+          cwd: '/repo/app',
+          projections: const SessionProjections(1, {'title': 'Reserved owner chat'}),
+        ),
+        SessionSummary(
+          sessionId: 'lead-1',
+          updatedAt: now,
+          running: true,
+          blank: false,
+          agentAvailable: true,
+          cwd: '/repo/app',
+          projections: const SessionProjections(1, {'title': 'Lead chat'}),
+        ),
+      ],
+    );
+    expect(results.active.map((r) => r.session.sessionId), ['lead-1']);
+  });
+
+  testWidgets('legacy host hides agent mode bar and preserves native drawer', (tester) async {
+    final backend = _SidebarAgentBackend(agents: null);
+    final search = FakeContentSearch(
+      results: {
+        'legacy': (items: [(sessionId: 's-normal', snippet: 'legacy message body')], hasMore: false),
+      },
+    );
+    await _pumpSidebar(tester, backend: backend, contentSearch: search);
+
+    expect(find.byKey(AgentSidebarModeBar.barKey), findsNothing);
+    expect(find.widgetWithText(SessionSearchBar, '搜索对话').hitTestable(), findsOneWidget);
+    expect(find.widgetWithText(SessionTile, 'Lead Orchestrator'), findsOneWidget);
+    expect(find.widgetWithText(SessionTile, 'Normal DSH Chat'), findsOneWidget);
+    // Reserved terminal-only owner sessionId is filtered even on legacy/warm lists.
+    expect(find.text('Owner Ghost'), findsNothing);
+
+    await tester.tap(find.widgetWithText(SessionSearchBar, '搜索对话'));
+    await _settle(tester);
+    final page = find.byType(SessionSearchPage);
+    expect(find.descendant(of: page, matching: find.text('历史')), findsNothing);
+    expect(find.descendant(of: page, matching: find.text('DSH')), findsNothing);
+    await tester.enterText(find.descendant(of: page, matching: find.byType(TextField)), 'legacy');
+    await _settle(tester);
+    expect(find.widgetWithText(SearchResultTile, 'Normal DSH Chat'), findsOneWidget);
+    expect(find.widgetWithText(SearchResultTile, 'legacy message body'), findsOneWidget);
+  });
+
+  testWidgets('open and history share the original search directly below the drawer header', (tester) async {
+    await _pumpSidebar(tester, backend: _SidebarAgentBackend(agents: const [AgentConversationAgent(id: 'dsh')]));
+    final drawer = find.byType(SessionsDrawer);
+    final search = find.widgetWithText(SessionSearchBar, '搜索对话');
+    final workspace = find.byType(WorkspaceSwitcher);
+    final tabs = find.byKey(AgentSidebarModeBar.barKey);
+
+    Offset searchPosition() {
+      expect(find.descendant(of: drawer, matching: find.byType(SessionSearchBar)), findsOneWidget);
+      expect(find.descendant(of: drawer, matching: find.byType(TextField)), findsNothing);
+      expect(search.hitTestable(), findsOneWidget);
+      final header = find.descendant(of: drawer, matching: find.byKey(const ValueKey('brand')));
+      expect(tester.getTopLeft(search).dy, tester.getBottomLeft(header).dy);
+      final pill = tester.getRect(find.descendant(of: search, matching: find.byType(GlassSurface)));
+      final workspaceRect = tester.getRect(workspace);
+      expect(workspaceRect.height, greaterThan(0));
+      expect(pill.bottom, lessThanOrEqualTo(workspaceRect.top));
+      expect(workspaceRect.bottom, lessThanOrEqualTo(tester.getTopLeft(tabs).dy));
+      return pill.topLeft;
+    }
+
+    final openPosition = searchPosition();
+    await tester.tap(search);
+    await _settle(tester);
+    final page = find.byType(SessionSearchPage);
+    expect(find.descendant(of: page, matching: find.text('DSH')), findsOneWidget);
+    expect(find.descendant(of: page, matching: find.text('历史')), findsOneWidget);
+    await tester.enterText(find.descendant(of: page, matching: find.byType(TextField)), 'Lead');
+    await _settle(tester);
+    expect(find.widgetWithText(SearchResultTile, 'Lead Orchestrator'), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
+    await _settle(tester);
+    expect(find.widgetWithText(SessionTile, 'Lead Orchestrator').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.text('历史'));
+    await _settle(tester);
+    expect(searchPosition(), openPosition);
+    expect(find.descendant(of: drawer, matching: find.textContaining('筛选历史对话')), findsNothing);
+    expect(find.descendant(of: drawer, matching: find.byTooltip('更多操作')), findsNothing);
+  });
+
+  testWidgets('search from the history drawer starts on DSH and shares its query with agent history', (tester) async {
+    const snippet = 'Parser output was truncated';
+    final contentSearch = FakeContentSearch(
+      results: {
+        'Parser': (items: [(sessionId: 's-normal', snippet: snippet)], hasMore: false),
+      },
+    );
+    final backend = _SidebarAgentBackend(
+      agents: const [AgentConversationAgent(id: 'codex'), AgentConversationAgent(id: 'claude')],
+      historyRows: [
+        for (final (agent, title) in [('codex', 'Parser cleanup'), ('codex', 'Review notes'), ('claude', 'Parser logs')])
+          AgentConversation(
+            id: title,
+            agent: agent,
+            title: title,
+            cwd: '/repo/app',
+            status: 'completed',
+            updatedAt: DateTime.utc(2026, 11, 21),
+          ),
+      ],
+    );
+    final (_, container) = await _pumpSidebar(tester, backend: backend, contentSearch: contentSearch);
+    await tester.tap(find.text('历史'));
+    await _settle(tester);
+
+    await tester.tap(find.widgetWithText(SessionSearchBar, '搜索对话'));
+    await _settle(tester);
+    final page = find.byType(SessionSearchPage);
+    Finder onPage(Finder finder) => find.descendant(of: page, matching: finder);
+    final field = onPage(find.byType(TextField));
+    final nativeScope = onPage(find.text('DSH'));
+    final historyScope = onPage(find.text('历史'));
+    expect(field, findsOneWidget);
+    expect(tester.getBottomLeft(field).dy, lessThanOrEqualTo(tester.getTopLeft(nativeScope).dy));
+    expect(tester.getBottomLeft(field).dy, lessThanOrEqualTo(tester.getTopLeft(historyScope).dy));
+
+    await tester.enterText(field, 'Parser');
+    await _settle(tester);
+    expect(contentSearch.calls, ['Parser']);
+    expect(find.byType(SearchResultTile), findsOneWidget);
+    expect(find.widgetWithText(SearchResultTile, 'Normal DSH Chat'), findsOneWidget);
+    expect(find.widgetWithText(SearchResultTile, snippet), findsOneWidget);
+
+    await tester.tap(historyScope);
+    await _settle(tester);
+    expect(tester.widget<TextField>(field).controller!.text, 'Parser');
+    final match = onPage(find.byKey(AgentHistoryView.rowKey('Parser cleanup')));
+    final crossAgent = onPage(find.byKey(AgentHistoryView.rowKey('Parser logs')));
+    final other = onPage(find.byKey(AgentHistoryView.rowKey('Review notes')));
+    expect(match, findsOneWidget);
+    expect(crossAgent, findsOneWidget);
+    expect(other, findsNothing);
+    expect(onPage(find.byType(SearchResultTile)), findsNothing);
+
+    final codex = onPage(find.byKey(AgentHistoryView.agentFilterKey('codex')));
+    await tester.tap(codex);
+    await _settle(tester);
+    expect(tester.widget<CapsuleChoiceChip>(codex).selected, isTrue);
+    expect(match, findsOneWidget);
+    expect(other, findsNothing);
+    expect(crossAgent, findsNothing);
+
+    await tester.tap(onPage(find.byTooltip('清除')));
+    await _settle(tester);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(match, findsOneWidget);
+    expect(other, findsOneWidget);
+    expect(crossAgent, findsNothing);
+
+    await tester.enterText(field, 'Review');
+    await _settle(tester);
+    expect(other, findsOneWidget);
+    expect(match, findsNothing);
+    await tester.tap(onPage(find.byTooltip('返回')));
+    await _settle(tester);
+    expect(page, findsNothing);
+    expect(find.byType(AgentHistoryView), findsOneWidget);
+    expect(find.widgetWithText(SessionSearchBar, '搜索对话').hitTestable(), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await tester.tap(find.widgetWithText(SessionSearchBar, '搜索对话'));
+    await _settle(tester);
+    await tester.tap(historyScope);
+    await _settle(tester);
+    await tester.tap(other);
+    await _settle(tester);
+    expect(page, findsNothing);
+    expect(find.byType(SessionSearchBar).hitTestable(), findsNothing);
+    expect(container.read(agentWorkbenchProvider).activeTab?.conversation?.id, 'Review notes');
+  });
+
+  testWidgets('returning to DSH searches the keyword last edited in history', (tester) async {
+    final contentSearch = FakeContentSearch();
+    await _pumpSidebar(
+      tester,
+      backend: _SidebarAgentBackend(agents: const [AgentConversationAgent(id: 'codex')]),
+      contentSearch: contentSearch,
+    );
+    await tester.tap(find.widgetWithText(SessionSearchBar, '搜索对话'));
+    await _settle(tester);
+    final page = find.byType(SessionSearchPage);
+    final field = find.descendant(of: page, matching: find.byType(TextField));
+    await tester.enterText(field, 'Lead');
+    await _settle(tester);
+    expect(find.widgetWithText(SearchResultTile, 'Lead Orchestrator'), findsOneWidget);
+
+    await tester.tap(find.descendant(of: page, matching: find.text('历史')));
+    await _settle(tester);
+    expect(tester.widget<TextField>(field).controller!.text, 'Lead');
+    await tester.enterText(field, 'Normal');
+    await _settle(tester);
+    await tester.tap(find.descendant(of: page, matching: find.text('DSH')));
+    await _settle(tester);
+    expect(tester.widget<TextField>(field).controller!.text, 'Normal');
+    expect(contentSearch.calls.last, 'Normal');
+    expect(find.widgetWithText(SearchResultTile, 'Normal DSH Chat'), findsOneWidget);
+    expect(find.widgetWithText(SearchResultTile, 'Lead Orchestrator'), findsNothing);
+  });
+
+  testWidgets('mixed sidebar shows DSH once, nests child tasks under Lead, merges filters & multi-select safely', (
+    tester,
+  ) async {
+    final now = DateTime.utc(2026, 11, 21, 7, 0);
+    final backend = _SidebarAgentBackend(
+      agents: const [
+        AgentConversationAgent(id: 'dsh', chat: true, cli: false),
+        AgentConversationAgent(id: 'claude', models: ['sonnet'], chat: true, cli: true),
+        AgentConversationAgent(id: 'codex', models: ['gpt-5'], chat: true, cli: true),
+      ],
+      historyRows: [
+        // Duplicates native Lead row -> must NOT render twice!
+        AgentConversation(
+          id: 'dsh-row-lead-1',
+          agent: 'dsh',
+          title: 'Lead Orchestrator',
+          cwd: '/repo/app',
+          status: 'running',
+          updatedAt: now,
+          nativeId: 'lead-1',
+        ),
+        // Child task under Lead -> nests directly under lead-1!
+        AgentConversation(
+          id: 'child-claude-1',
+          agent: 'claude',
+          title: 'Audit drawer diff',
+          cwd: '/repo/app',
+          status: 'running',
+          updatedAt: now,
+          leadId: 'lead-1',
+          taskId: 'task-1',
+        ),
+        // Standalone running external conversation -> appears in mixed open list!
+        AgentConversation(
+          id: 'standalone-codex-1',
+          agent: 'codex',
+          title: 'Refactor parser',
+          cwd: '/repo/app',
+          status: 'running',
+          updatedAt: now,
+        ),
+      ],
+    );
+
+    final (_, container) = await _pumpSidebar(tester, backend: backend);
+
+    expect(find.byKey(AgentSidebarModeBar.barKey), findsOneWidget);
+    // DSH Lead shown exactly once (no duplicate from history).
+    expect(find.text('Lead Orchestrator'), findsOneWidget);
+    // Reserved owner filtered out.
+    expect(find.text('Owner Ghost'), findsNothing);
+    // Child task nested under Lead.
+    final leadRect = tester.getRect(find.widgetWithText(SessionTile, 'Lead Orchestrator'));
+    final childFinder = find.byKey(MixedConversationList.childTaskTileKey('lead-1', 'conv:child-claude-1'));
+    expect(childFinder, findsOneWidget);
+    expect(tester.getRect(childFinder).top, greaterThan(leadRect.top));
+    // Standalone Codex open row visible.
+    final codexFinder = find.byKey(MixedConversationList.externalTileKey('conv:standalone-codex-1'));
+    expect(codexFinder, findsOneWidget);
+
+    // Filter by Running -> keeps running external rows + running Lead, hides idle Normal DSH Chat.
+    await tester.tap(find.widgetWithText(CapsuleChoiceChip, '运行中'));
+    await _settle(tester);
+    expect(codexFinder, findsOneWidget);
+    expect(childFinder, findsOneWidget);
+    expect(find.widgetWithText(SessionTile, 'Normal DSH Chat'), findsNothing);
+
+    // Back to All.
+    await tester.tap(find.widgetWithText(CapsuleChoiceChip, '全部'));
+    await _settle(tester);
+
+    // Multi-select while drawer is open: selects native DSH sessions only; external rows cannot be selected/deleted.
+    container.read(drawerSelectionProvider.notifier).start('s-normal');
+    await _settle(tester);
+    expect(container.read(drawerSelectionProvider), {'s-normal'});
+    expect(codexFinder, findsOneWidget);
+    container.read(drawerSelectionProvider.notifier).end();
+    await _settle(tester);
+
+    // Switch to History mode.
+    await tester.tap(find.text('历史'));
+    await _settle(tester);
+    expect(find.byType(AgentHistoryView), findsOneWidget);
+
+    // Switch back to Open mode and tap standalone external row -> opens it in workbench.
+    await tester.tap(find.text('进行中'));
+    await _settle(tester);
+    await tester.tap(codexFinder);
+    await _settle(tester);
+    expect(container.read(agentWorkbenchProvider).activeTab?.conversation?.id, 'standalone-codex-1');
+  });
+
+  for (final filter in [DrawerFilter.running, DrawerFilter.pending, DrawerFilter.unread]) {
+    testWidgets('a matching child remains visible once and opens when its parent misses ${filter.name}', (tester) async {
+      AgentConversation child(int minute) => AgentConversation(
+        id: 'child',
+        agent: 'codex',
+        title: 'Child task',
+        cwd: '/repo/app',
+        status: filter == DrawerFilter.pending ? 'waiting' : 'running',
+        updatedAt: DateTime.utc(2026, 11, 21, 7, minute),
+        leadId: 's-normal',
+        taskId: 'task-1',
+      );
+      final backend = _SidebarAgentBackend(
+        agents: const [AgentConversationAgent(id: 'codex')],
+        historyRows: [child(0)],
+      );
+      final (_, container) = await _pumpSidebar(tester, backend: backend);
+      expect(find.byKey(MixedConversationList.childTaskTileKey('s-normal', 'conv:child')), findsOneWidget);
+      if (filter == DrawerFilter.unread) {
+        backend.historyRows = [child(1)];
+        container.invalidate(agentConversationHistoryProvider);
+        await _settle(tester);
+      }
+      final chip = find.widgetWithText(CapsuleChoiceChip, filter.label);
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await _settle(tester);
+      expect(find.widgetWithText(SessionTile, 'Normal DSH Chat'), findsNothing);
+      final task = find.text('Child task');
+      expect(task, findsOneWidget);
+      await tester.tap(task);
+      await _settle(tester);
+      expect(container.read(agentWorkbenchProvider).activeTab?.conversation?.id, 'child');
+    });
+  }
+
+  testWidgets('workspace A, B and all scope local rows while the workbench tabs stay available', (tester) async {
+    final host = DrawerHost();
+    final a = host.seedWorkspace('/repo/A')['workspaceId']! as String;
+    final b = host.seedWorkspace('/repo/B')['workspaceId']! as String;
+    const agent = AgentConversationAgent(id: 'codex');
+    final (_, container) = await _pumpSidebar(
+      tester,
+      drawerHost: host,
+      backend: _SidebarAgentBackend(
+        agents: const [agent],
+        historyRows: [
+          AgentConversation(
+            id: 'run-a',
+            agent: agent.id,
+            title: 'Running in A',
+            cwd: '/repo/A',
+            status: 'running',
+            updatedAt: DateTime.utc(2026, 11, 21),
+          ),
+        ],
+      ),
+      surfaceSize: const Size(1280, 800),
+      initiallyOpen: false,
+      prefs: const {LayoutPrefsController.sidebarKey: true, LayoutPrefsController.panelKey: false},
+    );
+    final workbench = container.read(agentWorkbenchProvider.notifier);
+    final workspaces = container.read(workspacePrefsProvider.notifier);
+    await workspaces.select(a);
+    await _settle(tester);
+    final tabA = workbench.newDraft(agent);
+    final sidebar = find.byKey(const ValueKey('persistent-sidebar'));
+    final run = find.descendant(of: sidebar, matching: find.text('Running in A'));
+    await tester.tap(run);
+    await _settle(tester);
+    expect(container.read(agentWorkbenchProvider).activeTab?.conversation?.id, 'run-a');
+    Finder row(String tab) =>
+        find.descendant(of: sidebar, matching: find.byKey(MixedConversationList.externalTileKey('tab:$tab')));
+    final rowA = row(tabA);
+    expect(rowA, findsOneWidget);
+    expect(run, findsOneWidget);
+
+    await workspaces.select(b);
+    await _settle(tester);
+    expect(run, findsNothing);
+    expect(rowA, findsNothing);
+    expect(find.descendant(of: sidebar, matching: find.text('这里还没有对话')), findsOneWidget);
+
+    await workspaces.select(a);
+    await _settle(tester);
+    final tabB = workbench.newDraft(agent, cwd: '/repo/B/');
+    final rowB = row(tabB);
+    await _settle(tester);
+    expect(rowA, findsOneWidget);
+    expect(rowB, findsNothing);
+    await workspaces.select(b);
+    await _settle(tester);
+    expect(rowB, findsOneWidget);
+    expect(rowA, findsNothing);
+    await tester.tap(find.byKey(AgentConversationTabBar.tabPillKey(tabA)));
+    await _settle(tester);
+    expect(container.read(agentWorkbenchProvider).activeKey, tabA);
+    expect(rowA, findsNothing);
+    expect(rowB, findsOneWidget);
+
+    await workspaces.select(null);
+    await _settle(tester);
+    expect(rowA, findsOneWidget);
+    expect(rowB, findsOneWidget);
+    expect(run, findsOneWidget);
+  });
+
+  testWidgets('permanent wide sidebar renders mixed conversations cleanly in dark mode at 1.3x scale', (
+    tester,
+  ) async {
+    final now = DateTime.utc(2026, 11, 21, 7, 0);
+    final backend = _SidebarAgentBackend(
+      agents: const [
+        AgentConversationAgent(id: 'dsh', chat: true, cli: false),
+        AgentConversationAgent(id: 'claude', models: ['sonnet'], chat: true, cli: true),
+      ],
+      historyRows: [
+        AgentConversation(
+          id: 'ext-wide-1',
+          agent: 'claude',
+          title: 'Wide sidebar external thread',
+          cwd: '/repo/app',
+          status: 'running',
+          updatedAt: now,
+        ),
+      ],
+    );
+
+    await _pumpSidebar(
+      tester,
+      backend: backend,
+      brightness: Brightness.dark,
+      surfaceSize: const Size(1280, 800),
+      textScale: 1.3,
+      initiallyOpen: false,
+      prefs: const {
+        LayoutPrefsController.sidebarKey: true,
+        LayoutPrefsController.panelKey: false,
+      },
+    );
+
+    expect(find.byKey(const ValueKey('persistent-sidebar')), findsOneWidget);
+    expect(find.text('Wide sidebar external thread'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'same-provider 2-conversation titles stay consistent across sidebar, tab bar, and history without saving prompts or resurrecting stopped rights',
+    (tester) async {
+      final now = DateTime.utc(2026, 11, 21, 9, 0);
+      var seq = 0;
+      const codexAgent = AgentConversationAgent(id: 'codex', models: ['gpt-5'], chat: true, cli: true);
+      final stoppedRow2 = AgentConversation(
+        id: 'codex-2',
+        agent: 'codex',
+        title: 'Fix auth timeout',
+        cwd: '/repo/app',
+        status: 'stopped',
+        updatedAt: now.add(const Duration(minutes: 2)),
+        ownerSessionId: 'owner-codex-2',
+        terminalId: null,
+        canResume: false,
+      );
+      final backend = _SidebarAgentBackend(
+        agents: const [AgentConversationAgent(id: 'dsh', chat: true, cli: false), codexAgent],
+        historyRows: [
+          AgentConversation(
+            id: 'codex-1',
+            agent: 'codex',
+            title: 'codex',
+            cwd: '/repo/app',
+            status: 'running',
+            updatedAt: now.add(const Duration(minutes: 1)),
+            ownerSessionId: 'owner-codex-1',
+            terminalId: 'pty-codex-1',
+            canResume: true,
+          ),
+          stoppedRow2,
+        ],
+        onCreate: (agent, prompt) async {
+          seq++;
+          return AgentConversation(
+            id: 'codex-$seq',
+            agent: agent,
+            // Bridge create returns provider placeholder before native history catches up.
+            title: agent,
+            cwd: '/repo/app',
+            status: 'running',
+            updatedAt: now,
+            ownerSessionId: 'owner-codex-$seq',
+            terminalId: 'pty-codex-$seq',
+            canResume: true,
+          );
+        },
+      );
+
+      final (_, container) = await _pumpSidebar(
+        tester,
+        backend: backend,
+        surfaceSize: const Size(1280, 800),
+        initiallyOpen: false,
+        prefs: const {
+          LayoutPrefsController.sidebarKey: true,
+          LayoutPrefsController.panelKey: false,
+        },
+      );
+
+      final wb = container.read(agentWorkbenchProvider.notifier);
+      final tab1 = wb.newDraft(codexAgent, cwd: '/repo/app');
+      await wb.start(tab1, prompt: 'Refactor parser\nsecond line');
+      final tab2 = wb.newDraft(codexAgent, surface: 'cli', cwd: '/repo/app');
+      await wb.start(tab2);
+      await _settle(tester);
+
+      // Both same-provider Codex conversations show distinct titles in sidebar AND tab bar;
+      // neither falls back to raw 'codex' placeholder, and stopped row 2 keeps stopped status.
+      final sidebar = find.byKey(const ValueKey('persistent-sidebar'));
+      final tabBar = find.byKey(AgentConversationTabBar.barKey);
+      expect(find.descendant(of: sidebar, matching: find.text('Refactor parser')), findsOneWidget);
+      expect(find.descendant(of: sidebar, matching: find.text('Fix auth timeout')), findsOneWidget);
+      expect(find.descendant(of: sidebar, matching: find.text('codex')), findsNothing);
+      expect(find.descendant(of: tabBar, matching: find.text('Refactor parser')), findsOneWidget);
+      expect(find.descendant(of: tabBar, matching: find.text('Fix auth timeout')), findsOneWidget);
+      expect(find.descendant(of: tabBar, matching: find.text('codex')), findsNothing);
+
+      // Filtering by Running keeps running codex-1 and hides stopped codex-2 (host stopped row is authoritative).
+      await tester.tap(find.widgetWithText(CapsuleChoiceChip, '运行中'));
+      await _settle(tester);
+      expect(find.descendant(of: sidebar, matching: find.text('Refactor parser')), findsOneWidget);
+      expect(find.descendant(of: sidebar, matching: find.text('Fix auth timeout')), findsNothing);
+      await tester.tap(find.widgetWithText(CapsuleChoiceChip, '全部'));
+      await _settle(tester);
+
+      // Switch to History view -> consistent titles for both conversations, and tapping stopped codex-2
+      // opens the exact stopped row without resurrecting stale terminalId or canResume.
+      await tester.tap(find.text('历史'));
+      await _settle(tester);
+      expect(find.byType(AgentHistoryView), findsOneWidget);
+      expect(find.descendant(of: find.byType(AgentHistoryView), matching: find.text('Refactor parser')), findsOneWidget);
+      expect(find.descendant(of: find.byType(AgentHistoryView), matching: find.text('Fix auth timeout')), findsOneWidget);
+      await tester.tap(find.byKey(AgentHistoryView.rowKey('codex-2')));
+      await _settle(tester);
+      final opened2 = container.read(agentWorkbenchProvider).activeTab!.conversation!;
+      expect(opened2.id, 'codex-2');
+      expect(opened2.status, 'stopped');
+      expect(opened2.terminalId, isNull);
+      expect(opened2.canResume, isFalse);
+
+      // When host history later provides a real title for codex-1, history, tab bar, and sidebar all upgrade.
+      backend.historyRows = [
+        AgentConversation(
+          id: 'codex-1',
+          agent: 'codex',
+          title: 'Parser cleanup summary',
+          cwd: '/repo/app',
+          status: 'running',
+          updatedAt: now.add(const Duration(minutes: 3)),
+          ownerSessionId: 'owner-codex-1',
+          terminalId: 'pty-codex-1',
+          canResume: true,
+        ),
+        stoppedRow2,
+      ];
+      container.invalidate(agentConversationHistoryProvider);
+      await _settle(tester);
+      expect(find.descendant(of: find.byType(AgentHistoryView), matching: find.text('Parser cleanup summary')), findsOneWidget);
+      expect(find.descendant(of: tabBar, matching: find.text('Parser cleanup summary')), findsOneWidget);
+
+      await tester.tap(find.text('进行中'));
+      await _settle(tester);
+      expect(find.descendant(of: sidebar, matching: find.text('Parser cleanup summary')), findsOneWidget);
+
+      // SharedPreferences must never contain saved prompts or conversation titles.
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in prefs.getKeys().where((k) => k.startsWith('agentWorkbench.'))) {
+        final raw = prefs.getString(key) ?? '';
+        expect(raw, isNot(contains('Refactor parser')));
+        expect(raw, isNot(contains('Parser cleanup summary')));
+        expect(raw, isNot(contains('Fix auth timeout')));
+      }
+    },
+  );
+
+  testWidgets(
+    'MixedConversationList openExternal catches DshClosedException on stale owner and shows SnackBar without closing drawer',
+    (tester) async {
+      final now = DateTime.utc(2026, 11, 22, 6, 0);
+      final staleConv = AgentConversation(
+        id: 'ext-stale-1',
+        agent: 'claude',
+        title: 'Stale External Row',
+        cwd: '/repo/app',
+        status: 'running',
+        updatedAt: now,
+      );
+      var closed = 0;
+      await tester.pumpWidget(
+        goldenApp(
+          brightness: Brightness.light,
+          home: Scaffold(
+            body: MixedConversationList(
+              onOpenNative: (_) {},
+              onLongPressNative: (_) {},
+              onCloseDrawer: () => closed++,
+              localTabs: const [],
+              historyById: {staleConv.id: staleConv},
+              now: now,
+            ),
+          ),
+          overrides: [
+            agentWorkbenchProvider.overrideWith(_ThrowingOpenExternalWorkbench.new),
+            agentConversationCatalogProvider.overrideWith((_) async => const [AgentConversationAgent(id: 'claude')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+
+      final tile = find.byKey(MixedConversationList.externalTileKey('conv:${staleConv.id}'));
+      expect(tile, findsOneWidget);
+      await tester.tap(tile);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(closed, 0);
+    },
+  );
+}
+
+class _ThrowingOpenExternalWorkbench extends AgentWorkbenchController {
+  @override
+  String open(AgentConversation conversation, {String surface = 'chat'}) {
+    throw const DshClosedException('Conversation history owner changed');
+  }
+}

@@ -138,6 +138,54 @@ void main() {
     expect(transcript.hasMoreHistory, isFalse);
   });
 
+  test('Lead history restores an agent result with its original host metadata', () {
+    const text = 'The Codex worker verified the menu layout.';
+    const external = {
+      'kind': 'dsh-go-collaboration',
+      'form': 'notice',
+      'leadId': 's',
+      'taskId': 'task-1',
+      'agent': 'codex',
+      'status': 'completed',
+      'summary': 'Checked menu layout',
+    };
+    const native = {
+      'kind': 'subagent-settled',
+      'form': 'notice',
+      'senderSessionId': 'native-child',
+      'summary': 'Native worker verified the state',
+    };
+    final snapshot = follow('follow_reply_ok.jsonl').first as SessionSnapshotEvent;
+    final results = [
+      for (final (seq, source) in [(9, external), (10, native)])
+        SessionLogEvent.fromJson({
+          'seq': seq,
+          'time': 1792700000010,
+          'type': 'user/message',
+          'data': {
+            'id': 'result-$seq',
+            'role': 'user',
+            'source': source,
+            'content': [
+              {'type': 'text', 'text': text},
+            ],
+          },
+        }),
+    ];
+    final transcript = ChatTranscript();
+    transcript.apply(snapshot.withEvents([results.last]));
+    transcript.prependHistory(HistoryPage(results, false));
+    transcript.prependHistory(HistoryPage(results, false));
+    final restored = transcript.items.whereType<UserChatItem>().toList();
+    expect(restored.map((item) => item.sourceKind), [external['kind'], native['kind']]);
+    expect(restored.map((item) => item.sourceRaw), [external, native]);
+    for (final item in restored) {
+      expect(item.text, text);
+      expect(item.requestId, isNull);
+      expect(item.isAgentResultNotice, isTrue);
+    }
+  });
+
   group('inbox', () {
     Map<String, Object?> msg(String id, String text, String rpcId) => {
       'id': id,

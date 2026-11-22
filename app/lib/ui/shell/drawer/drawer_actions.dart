@@ -12,12 +12,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../state/agent_conversations_state.dart';
 import '../../../state/drawer_view_state.dart';
 import '../../../state/connection_state.dart';
 import '../../../state/hosts_state.dart';
 import '../../../state/read_list_identity.dart';
 import '../../../state/sessions_state.dart';
 import '../../../state/workspaces_state.dart';
+import '../../agents/agent_launch_sheet.dart' show isExternalAgentTab, showAgentLaunchSheet;
 import 'folder_sheets.dart';
 import '../session_search_page.dart' show showSessionSearch;
 import 'archive_notice.dart';
@@ -41,9 +43,13 @@ Future<void> openDrawerViewOptions(BuildContext context, WidgetRef ref, {VoidCal
   if (!context.mounted || action == null) return;
   switch (action) {
     case DrawerViewAction.archived:
+      final host = ref.read(activeHostProvider);
       final sessionId = await showSessionSearch(context, archivedOnly: true);
-      if (sessionId == null || !context.mounted) return;
+      if (sessionId == null || !context.mounted || ref.read(activeHostProvider) != host) return;
       ref.read(currentSessionProvider.notifier).select(sessionId);
+      if (ref.read(agentConversationCatalogProvider).value != null) {
+        ref.read(agentWorkbenchProvider.notifier).showNative(sessionId);
+      }
       onClose?.call();
     case DrawerViewAction.newFolder:
       await createFolderFlow(context, ref);
@@ -113,8 +119,12 @@ Future<void> folderActionsFlow(
     switch (action) {
       case FolderAction.newChat:
         if (ref.read(drawerViewProvider).byId(folder.id) == null) return;
-        ref.read(currentSessionProvider.notifier).select(null);
-        ref.read(pendingSessionFolderProvider.notifier).select(folder.id);
+        final picked = await showAgentLaunchSheet(context);
+        if (picked == null || !owned()) return;
+        if (!isExternalAgentTab(container.read(agentWorkbenchProvider).activeTab) &&
+            container.read(drawerViewProvider).byId(folder.id) != null) {
+          container.read(pendingSessionFolderProvider.notifier).select(folder.id);
+        }
         onNewChat?.call();
       case FolderAction.edit:
         await editFolderFlow(context, ref, folder);

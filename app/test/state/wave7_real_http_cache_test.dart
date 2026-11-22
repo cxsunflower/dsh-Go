@@ -89,6 +89,13 @@ class _HttpLists {
       });
       return;
     }
+    // This fixture serves the legacy RPC host. New bridge capabilities are
+    // probed with GET and are absent on that host.
+    if (request.method != 'POST') {
+      request.response.statusCode = HttpStatus.notFound;
+      await request.response.close();
+      return;
+    }
     final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
     if (body['method'] is! String) {
       request.response.statusCode = 404;

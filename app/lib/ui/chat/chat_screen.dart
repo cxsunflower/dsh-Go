@@ -28,6 +28,8 @@ import '../../state/streaming_pcm_state.dart';
 import '../../voice/live_words.dart';
 import '../../voice/live_words_model.dart';
 import '../../voice/streaming_pcm.dart';
+import '../../state/agent_conversations_state.dart';
+import '../../state/agent_launch_profiles.dart' show agentLaunchProfilesProvider;
 import '../../state/agents_state.dart' show subagentParentProvider;
 import '../../state/attachments.dart';
 import '../../state/balance_state.dart';
@@ -58,8 +60,10 @@ import '../../state/usage_state.dart';
 import '../../state/voice_state.dart';
 import '../../state/voice_model_state.dart';
 import '../../state/voice_settings.dart';
-import '../../state/workspaces_state.dart' show selectedWorkspaceProvider, workspaceTitle;
+import '../../state/workspaces_state.dart' show selectedWorkspaceProvider, workspacesProvider, workspaceTitle;
 import '../../usage/usage_stats.dart';
+import '../agents/agent_launch_sheet.dart';
+import '../agents/agent_workbench_host.dart';
 import '../common/app_sheet.dart';
 import '../common/brief_notice.dart';
 import '../common/fluid_bits.dart';
@@ -339,8 +343,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
 
   void _reportVoice() => _voiceFlag.set(_voice.active);
 
-  void _switchDraft(String? sessionId) {
-    final key = sessionId ?? 'new';
+  String _currentDraftKey([String? sessionId]) {
+    final resolved = sessionId ?? ref.read(currentSessionProvider);
+    final draftTabKey = resolved == null ? activeNativeDraftTab(ref.read(agentWorkbenchProvider))?.key : null;
+    return nativeDraftKeyFor(sessionId: resolved, draftTabKey: draftTabKey);
+  }
+
+  void _switchDraft(String? sessionId, {String? keyOverride}) {
+    final key = keyOverride ?? _currentDraftKey(sessionId);
     if (key == _draftKey) return;
     _dropPreparedPhoneSkill();
     _draftScope = Object();
@@ -350,11 +360,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     if (_voice.active) unawaited(_voice.cancel());
     _mentions.dismiss();
     _dismissedSlashText = null;
+    final previousKey = _draftKey;
     _saveDraft();
+    if (previousKey.startsWith('new:')) {
+      ref.read(agentWorkbenchProvider.notifier).setDraft(previousKey.substring(4), _input.text);
+    }
     _draftKey = key;
     _spoken = null;
     _editing = false;
-    setState(() => _showDraft(ref.read(draftStoreProvider).drafts[key]));
+    final stored = ref.read(draftStoreProvider).drafts[key];
+    if (stored == null && key.startsWith('new:')) {
+      final tabDraft = ref.read(agentWorkbenchProvider).activeTab?.draft ?? '';
+      setState(
+        () => _showDraft(tabDraft.isEmpty ? null : ChatDraft(text: tabDraft, updatedAt: DateTime.now())),
+      );
+    } else {
+      setState(() => _showDraft(stored));
+    }
   }
 
   /// 没有会话时的错误(建会话失败),会话内的错误走 ChatState.error。
@@ -411,17 +433,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     });
     _voiceFlag = ref.read(voiceInputActiveProvider.notifier);
     _voice.addListener(_reportVoice);
-    _draftKey = ref.read(currentSessionProvider) ?? 'new';
+    _draftKey = _currentDraftKey();
     _draftStore = ref.read(draftStoreProvider.notifier);
     // Start reading what earlier sessions still owe before the first send.
     ref.read(owedSetupsProvider.notifier);
-    _showDraft(ref.read(draftStoreProvider).drafts[_draftKey]);
+    final initialStored = ref.read(draftStoreProvider).drafts[_draftKey];
+    if (initialStored == null && _draftKey.startsWith('new:')) {
+      final tabDraft = ref.read(agentWorkbenchProvider).activeTab?.draft ?? '';
+      _showDraft(tabDraft.isEmpty ? null : ChatDraft(text: tabDraft, updatedAt: DateTime.now()));
+    } else {
+      _showDraft(initialStored);
+    }
     _input.addListener(_resetSlashDismissal);
     _input.addListener(_saveDraft);
     ref.listenManual(currentSessionProvider, (_, next) {
       // Another conversation: nothing of this one is read aloud any more.
       ref.read(readAloudProvider.notifier).stop();
       _switchDraft(next);
+    });
+    ref.listenManual(agentWorkbenchProvider.select((s) => activeNativeDraftTab(s)?.key), (_, nextDraftKey) {
+      if (ref.read(currentSessionProvider) != null) return;
+      _switchDraft(null, keyOverride: nativeDraftKeyFor(sessionId: null, draftTabKey: nextDraftKey));
     });
     ref.listenManual(activeConnectionProvider.select((c) => c.value?.client), (_, _) {
       _dropPreparedPhoneSkill();
@@ -454,7 +486,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   void _takeRepairDraft() {
     final text = ref.read(repairDraftProvider.notifier).take();
     if (text == null || !mounted) return;
-    ref.read(currentSessionProvider.notifier).select(null);
+    ref.read(agentWorkbenchProvider.notifier).showNative(null);
     _input.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
@@ -575,8 +607,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     if (_creating != null) return null;
     final host = ref.read(activeHostProvider);
     final pendingFolder = ref.read(pendingSessionFolderProvider);
+    final initialDraftKey = _draftKey;
+    final creatingDraftTab = activeNativeDraftTab(ref.read(agentWorkbenchProvider));
+    final creatingDraftTabKey = creatingDraftTab?.key;
     final attempt = Object();
-    bool ownsCreation() => identical(_creating, attempt) && isCurrent();
+    bool ownsCreation() => identical(_creating, attempt) && isCurrent() && ref.read(activeHostProvider) == host;
     setState(() {
       _creating = attempt;
       _localError = null;
@@ -584,7 +619,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     try {
       final String sessionId;
       try {
-        sessionId = await ref.read(sessionsProvider.notifier).create();
+        final connection = ref.read(activeConnectionProvider).value;
+        if (connection == null) throw StateError('not connected');
+        sessionId = await ref.read(sessionsProvider.notifier).createForConnection(
+          connection,
+          isCurrent: ownsCreation,
+          draftWorkspace: creatingDraftTab == null
+              ? null
+              : (workspaceId: creatingDraftTab.workspaceId, cwd: creatingDraftTab.cwd),
+        );
       } catch (e) {
         if (ownsCreation()) {
           setState(() => _localError = chatErrorText(e, action: appL10n.chatCreateFailed));
@@ -593,7 +636,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       }
       // A completed create may outlive its page, client or new-chat draft.
       // Check before any selection, migration, deletion or model side effect.
-      if (!ownsCreation() || _draftKey != 'new' || ref.read(currentSessionProvider) != null) return null;
+      if (!ownsCreation() ||
+          _draftKey != initialDraftKey ||
+          ref.read(currentSessionProvider) != null ||
+          activeNativeDraftTab(ref.read(agentWorkbenchProvider))?.key != creatingDraftTabKey) {
+        return null;
+      }
       if (ref.read(pendingSessionFolderProvider) != pendingFolder) return null;
       if (pendingFolder != null) {
         await ref
@@ -605,30 +653,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
             );
         if (!ownsCreation() || ref.read(pendingSessionFolderProvider) != pendingFolder) return null;
       }
-      final pendingModes = ref.read(pendingNewChatModesProvider);
+      final modes = draftNewChatModesProvider(creatingDraftTabKey);
+      final pendingModes = ref.read(modes);
+      final draftModel = readNativeDraftModel(
+        ref,
+        draftTabKey: creatingDraftTabKey,
+        tabModelId: activeNativeDraftTab(ref.read(agentWorkbenchProvider))?.model ?? creatingDraftTab?.model,
+      );
       // What the chips show is what the session gets: a pick the Host no
       // longer offers falls back to the default, a hidden Host default to
       // the offered one.
       final setup = OwedSetup(
         preset: newChatPresetToApply(ref.read(agentPresetsProvider).value, pendingModes.preset),
         permission: newChatPermissionToApply(ref.read(permissionStateProvider(null)).value, pendingModes.permission),
-        model: ref.read(pendingModelProvider),
+        model: draftModel,
       );
       _draftKey = sessionId;
       _saveDraft();
       if (!ownsCreation() || _draftKey != sessionId) return null;
-      ref.read(currentSessionProvider.notifier).select(sessionId);
+      ref.read(currentSessionProvider.notifier).select(sessionId, creatingDraftKey: creatingDraftTabKey);
       if (!ownsCreation() || _draftKey != sessionId || ref.read(currentSessionProvider) != sessionId) return null;
       onCreated?.call(sessionId);
-      ref.read(composerQuoteProvider.notifier).move('new', sessionId);
-      ref.read(generateModeProvider.notifier).move('new', sessionId);
+      ref.read(composerQuoteProvider.notifier).move(initialDraftKey, sessionId);
+      ref.read(generateModeProvider.notifier).move(initialDraftKey, sessionId);
       if (!ownsCreation() || _draftKey != sessionId) return null;
-      _draftStore.clear('new');
+      _draftStore.clear(initialDraftKey);
+      if (creatingDraftTabKey != null) {
+        ref.read(agentWorkbenchProvider.notifier).setDraft(creatingDraftTabKey, '');
+      }
+      ref.invalidate(modes);
       if (!setup.isEmpty) {
         if (!ownsCreation()) return null;
         // The picks move to the session: owed until the Host confirms each.
-        ref.read(pendingNewChatModesProvider.notifier).clear();
-        ref.read(pendingModelProvider.notifier).select(null);
+        if (creatingDraftTabKey != null) {
+          ref.read(dshDraftModelsProvider.notifier).clear(creatingDraftTabKey);
+        } else {
+          ref.read(pendingModelProvider.notifier).select(null);
+        }
         ref.read(owedSetupsProvider.notifier).put(host, sessionId, setup);
         if (!ownsCreation()) return null;
         if (!await _applyOwedSetup(host, sessionId, setup, ownsCreation)) return null;
@@ -1434,7 +1495,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         _input.clear();
         switch (command.name) {
           case 'new':
-            ref.read(currentSessionProvider.notifier).select(null);
+            unawaited(openNewConversationEntry(context, ref));
           case 'model':
             await _showModelSheet();
           case 'features':
@@ -1554,7 +1615,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
 
   Future<void> _showModelSheet() {
     final sessionId = ref.read(currentSessionProvider);
-    final selection = sessionId == null ? ref.read(pendingModelProvider) : ref.read(chatProvider(sessionId)).model;
+    final draftTab = sessionId == null ? activeNativeDraftTab(ref.read(agentWorkbenchProvider)) : null;
+    final selection = sessionId == null
+        ? readNativeDraftModel(ref, draftTabKey: draftTab?.key, tabModelId: draftTab?.model)
+        : ref.read(chatProvider(sessionId)).model;
     return showModelSheet(
       context,
       current: selection ?? ref.read(currentModelCatalogProvider)?.defaultSelection,
@@ -1579,6 +1643,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final client = ref.read(activeConnectionProvider).value?.client;
     final generation = client?.mux.generation;
     final sessionId = ref.read(currentSessionProvider);
+    final draftTabKey = sessionId == null ? activeNativeDraftTab(ref.read(agentWorkbenchProvider))?.key : null;
     return (selection) {
       if (!mounted ||
           client == null ||
@@ -1590,7 +1655,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         return;
       }
       if (sessionId == null) {
-        ref.read(pendingModelProvider.notifier).select(selection);
+        if (activeNativeDraftTab(ref.read(agentWorkbenchProvider))?.key != draftTabKey) return;
+        if (draftTabKey != null) {
+          ref.read(dshDraftModelsProvider.notifier).select(draftTabKey, selection);
+          ref.read(agentWorkbenchProvider.notifier).setModel(draftTabKey, selection.model);
+        } else {
+          ref.read(pendingModelProvider.notifier).select(selection);
+        }
       } else {
         // A newer pick replaces a model still owed from the new-chat screen.
         ref.read(owedSetupsProvider.notifier).dropModel(ref.read(activeHostProvider), sessionId);
@@ -1601,6 +1672,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
+    final inWorkbench = AgentWorkbenchScope.of(context);
+    if (!inWorkbench) {
+      final externalTab = ref.watch(
+        agentWorkbenchProvider.select((s) => isExternalAgentTab(s.activeTab) ? s.activeTab : null),
+      );
+      if (externalTab != null) {
+        return AgentWorkbenchHost(
+          nativeChild: const SizedBox.shrink(),
+          onOpenDrawer: widget.onOpenDrawer,
+          backdrop: widget.backdrop,
+        );
+      }
+    }
+    final standaloneHasTabs =
+        !inWorkbench && ref.watch(agentWorkbenchProvider.select((s) => s.tabs.isNotEmpty));
+    final multiAgent = ref.watch(agentConversationCatalogProvider.select((c) => hasExternalAgents(c.value)));
+    final hasCustomProfiles = ref.watch(agentLaunchProfilesProvider.select((p) => p.value?.isNotEmpty ?? false));
     final l10n = context.l10n;
     final sessionId = ref.watch(currentSessionProvider);
     final connAsync = ref.watch(activeConnectionProvider);
@@ -1680,7 +1768,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         : ref.watch(
             sessionsProvider.select((async) => async.value?.where((s) => s.sessionId == sessionId).firstOrNull?.title),
           );
-    final pendingModel = ref.watch(pendingModelProvider);
+    final activeDraftTab = sessionId == null
+        ? ref.watch(agentWorkbenchProvider.select(activeNativeDraftTab))
+        : null;
+    final pendingModel = sessionId == null
+        ? watchNativeDraftModel(ref, draftTabKey: activeDraftTab?.key, tabModelId: activeDraftTab?.model)
+        : null;
     final newFolder = sessionId == null
         ? ref.watch(drawerViewProvider).byId(ref.watch(pendingSessionFolderProvider))
         : null;
@@ -1719,9 +1812,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       });
     }
 
+    final draftTitle = sessionId == null ? activeDraftTab?.displayName?.trim() : null;
     final title = switch (chat?.title ?? listedTitle) {
       final t? when t.trim().isNotEmpty => chatTitleShown(t.trim()),
-      _ => l10n.commonNewChat,
+      _ => draftTitle != null && draftTitle.isNotEmpty ? draftTitle : l10n.commonNewChat,
     };
     final approval = chat?.approval;
     final question = chat?.question;
@@ -1756,8 +1850,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     // Where a new conversation starts (the drawer's workspace, else the one a
     // remote host falls back to, so the host's start directory is never silent).
     final newChat = sessionId == null;
-    final workspace =
-        ref.watch(selectedWorkspaceProvider) ?? (newChat ? ref.watch(recentWorkspaceForNewChatProvider) : null);
+    Workspace? workspace;
+    if (activeDraftTab == null) {
+      workspace = ref.watch(selectedWorkspaceProvider) ?? (newChat ? ref.watch(recentWorkspaceForNewChatProvider) : null);
+    } else if (activeDraftTab.workspaceId != null || activeDraftTab.cwd != null) {
+      final registry = ref.watch(workspacesProvider);
+      workspace = registry.byId(activeDraftTab.workspaceId) ??
+          registry.workspaces.where((w) => w.path == activeDraftTab.cwd).firstOrNull;
+    } else {
+      workspace = ref.watch(recentWorkspaceForNewChatProvider);
+    }
+    final workspaceLabel = workspace == null ? activeDraftTab?.cwd : workspaceTitle(workspace);
     final inHostDefault = newChat && workspace == null && ref.watch(newChatInHostDefaultProvider);
     // A one-shot subagent takes no messages: DSH Web shows it read-only.
     final readOnly =
@@ -1819,7 +1922,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final headerHeight = typing ? MediaQuery.paddingOf(context).top + AppSpace.sm : ChatHeader.heightOf(context);
 
     Widget backdrop(Widget child) {
-      final framed = widget.backdrop ? WallpaperBackdrop(child: child) : child;
+      final framed = widget.backdrop && !standaloneHasTabs ? WallpaperBackdrop(child: child) : child;
       return _toTop == null ? framed : PrimaryScrollController(controller: _toTop, child: framed);
     }
 
@@ -1868,7 +1971,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                           ? _reconnect
                                           : null,
                                       onSuggestion: _onSuggestion,
+                                      agentPicker: connected && (multiAgent || hasCustomProfiles)
+                                          ? const HomeAgentFirstEntryPicker()
+                                          : null,
                                       options: NewChatOptions(
+                                        draftTabKey: activeDraftTab?.key,
                                         folderLabel: !hasFolders
                                             ? null
                                             : newFolder == null
@@ -1876,13 +1983,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                             : context.l10n.shellFolderLabel(newFolder.name),
                                         onFolder: hasFolders ? _pickNewChatFolder : null,
                                       ),
-                                      workspace: workspace != null
-                                          ? workspaceTitle(workspace)
-                                          : inHostDefault
-                                          ? context.l10n.viewEmptyHostDefaultDirectory
-                                          : null,
-                                      onWorkspace: () => showWorkspaceSheet(
+                                      workspace: workspaceLabel ?? (inHostDefault ? context.l10n.viewEmptyHostDefaultDirectory : null),
+                                      onWorkspace: _creating != null ? null : () => showWorkspaceSheet(
                                         context,
+                                        draftWorkspaceId: workspace?.workspaceId,
+                                        onDraftPick: activeDraftTab == null ? null : (picked) {
+                                          if (!mounted || ref.read(agentWorkbenchProvider).activeKey != activeDraftTab.key) return;
+                                          ref.read(agentWorkbenchProvider.notifier).setDraftWorkspace(
+                                            activeDraftTab.key,
+                                            picked ?? ref.read(recentWorkspaceForNewChatProvider),
+                                          );
+                                        },
                                         onManage: () =>
                                             Navigator.of(context)
                                                 .push(MaterialPageRoute<void>(builder: (_) => const WorkspacesPage())),
@@ -1962,11 +2073,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                 ),
                               ),
                         onOpenDrawer: widget.onOpenDrawer,
-                        onNewChat: sessionId == null || isChild
+                        onNewChat: isChild
                             ? null
                             : () {
                                 HapticFeedback.selectionClick();
-                                ref.read(currentSessionProvider.notifier).select(null);
+                                unawaited(openNewConversationEntry(context, ref));
                               },
                         onCall: isChild ? null : _callFromHeader,
                         // The title pill opens the whole session's details (on a
@@ -2315,7 +2426,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         ),
       ),
     );
-    return UiTrace(scope: 'chat', child: screen);
+    final traced = UiTrace(scope: 'chat', child: screen);
+    if (!standaloneHasTabs) return traced;
+    return AgentWorkbenchHost(
+      nativeChild: traced,
+      onOpenDrawer: widget.onOpenDrawer,
+      backdrop: widget.backdrop,
+    );
   }
 
   /// What sits on the composer's top-left edge: 「自动允许中 ×」 while this

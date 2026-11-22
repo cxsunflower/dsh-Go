@@ -1708,6 +1708,787 @@ class L10nEn extends L10n {
   String get activityToolListSeparator => ', ';
 
   @override
+  String get agentConvSurfaceChat => 'Chat';
+
+  @override
+  String get agentConvSurfaceCli => 'CLI';
+
+  @override
+  String get agentConvStatusDraft => 'New';
+
+  @override
+  String get agentConvStatusIdle => 'Idle';
+
+  @override
+  String get agentConvStatusStopped => 'Stopped';
+
+  @override
+  String get agentConvStatusHistoric => 'History';
+
+  @override
+  String agentConvDraftReadyTitle(String agent) {
+    return 'Start a $agent conversation';
+  }
+
+  @override
+  String get agentConvDraftReadyHint =>
+      'Send your first message to start a live session, or switch to CLI for an interactive terminal.';
+
+  @override
+  String get agentConvDraftModelLabel => 'Model';
+
+  @override
+  String get agentConvSelectModel => 'Select model';
+
+  @override
+  String get agentConvModelDefault => 'Default';
+
+  @override
+  String agentConvStartingSession(String agent) {
+    return 'Starting $agent…';
+  }
+
+  @override
+  String agentConvStartingCli(String agent) {
+    return 'Starting $agent CLI…';
+  }
+
+  @override
+  String get agentConvResumingSession => 'Resuming conversation…';
+
+  @override
+  String get agentConvResumeAction => 'Resume';
+
+  @override
+  String get agentConvResumeInCli => 'Resume in CLI';
+
+  @override
+  String get agentConvHistoricReadOnlyHint => 'Historic conversation transcript. Resume to continue interacting.';
+
+  @override
+  String get agentConvHistoricNoResumeHint => 'Read-only historic conversation. Resume is unavailable.';
+
+  @override
+  String get agentConvHistoricCliHint =>
+      'No live terminal is running for this historic conversation. Resume to open its CLI.';
+
+  @override
+  String get agentConvNoMessagesYet => 'No transcript items yet. Send a message or switch to CLI for live output.';
+
+  @override
+  String get agentConvRefreshTranscript => 'Refresh transcript';
+
+  @override
+  String get agentConvOpenDrawer => 'Open navigation';
+
+  @override
+  String get agentConvErrorCliMissingTitle => 'CLI unavailable';
+
+  @override
+  String get agentConvErrorLoginRequiredTitle => 'Sign-in required';
+
+  @override
+  String get agentConvErrorRateLimitTitle => 'Rate limit reached';
+
+  @override
+  String get agentConvErrorStartFailedTitle => 'Couldn’t start conversation';
+
+  @override
+  String get agentConvErrorResumeFailedTitle => 'Couldn’t resume conversation';
+
+  @override
+  String get agentConvComposerDraftClaudeHint => 'Message Claude Code…';
+
+  @override
+  String get agentConvComposerDraftCodexHint => 'Message Codex…';
+
+  @override
+  String get agentConvComposerDraftAntigravityHint => 'Message Antigravity…';
+
+  @override
+  String agentConvComposerDraftGenericHint(String agent) {
+    return 'Message $agent…';
+  }
+
+  @override
+  String get agentConvTranscriptStream => 'Stream';
+
+  @override
+  String get agentConvTranscriptError => 'Error';
+
+  @override
+  String get agentConvStartNewConversation => 'Start a new conversation';
+
+  @override
+  String get agentLaunchSheetTitle => 'Choose an agent';
+
+  @override
+  String get agentLaunchAgentsSection => 'Agents';
+
+  @override
+  String get agentLaunchSurfaceChat => 'Chat';
+
+  @override
+  String get agentLaunchSurfaceCli => 'CLI';
+
+  @override
+  String get agentLaunchCliOnly => 'CLI only';
+
+  @override
+  String get agentLaunchChatOnly => 'Chat only';
+
+  @override
+  String get agentLaunchModelSection => 'Model';
+
+  @override
+  String get agentLaunchModelHostDefault => 'Host default';
+
+  @override
+  String agentLaunchModelConfigured(String model) {
+    return 'Host default: $model';
+  }
+
+  @override
+  String get agentLaunchStartAction => 'Start conversation';
+
+  @override
+  String agentLaunchStartWithAgent(String agent) {
+    return 'Start with $agent';
+  }
+
+  @override
+  String get agentLaunchLoading => 'Loading available agents…';
+
+  @override
+  String get agentLaunchLoadFailed => 'Couldn’t load available agents';
+
+  @override
+  String get agentLaunchNoAgents => 'No external agents available on this host';
+
+  @override
+  String get agentLaunchUseNativeDsh => 'Continue with native DSH chat';
+
+  @override
+  String get agentLaunchDshPresetsHint => 'DSH presets and permissions stay available on the new chat screen';
+
+  @override
+  String get agentLaunchHomePickerLabel => 'Switch agent';
+
+  @override
+  String get agentLaunchHomePickerMore => 'More';
+
+  @override
+  String get agentLaunchWorkspaceDefault => 'Host default directory';
+
+  @override
+  String get agentSettingsTitle => 'Agents';
+
+  @override
+  String get agentSettingsManageAction => 'Manage or add agents';
+
+  @override
+  String get agentSettingsRecheck => 'Recheck';
+
+  @override
+  String get agentSettingsAddCustom => 'Add custom agent';
+
+  @override
+  String get agentSettingsCustomSection => 'Custom agents';
+
+  @override
+  String get agentSettingsAvailableSection => 'Available on this host';
+
+  @override
+  String get agentSettingsUnavailableSection => 'Needs CLI setup';
+
+  @override
+  String get agentSettingsRelatedSection => 'Models and hosts';
+
+  @override
+  String agentSettingsHostScopeNote(String host) {
+    return 'This device saves your custom agents for $host.';
+  }
+
+  @override
+  String get agentSettingsHostIdentityRequired => 'Connect and verify this host to add, edit or remove custom agents.';
+
+  @override
+  String agentSettingsSummaryAvailable(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count available', one: '1 available');
+    return '$_temp0';
+  }
+
+  @override
+  String agentSettingsSummaryCustom(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count custom', one: '1 custom');
+    return '$_temp0';
+  }
+
+  @override
+  String get agentSettingsProfilesReadFailed => 'Couldn’t read custom agents';
+
+  @override
+  String get agentSettingsCatalogChecking => 'Checking agents on this host…';
+
+  @override
+  String get agentSettingsCatalogFailed => 'Couldn’t check external agents on this host';
+
+  @override
+  String get agentSettingsLegacyHostNote =>
+      'You can use DSH assistants here. For external CLIs, switch to a host that supports them.';
+
+  @override
+  String get agentSettingsEmptyCustomHint => 'Give a model and preset a name to start a chat with them next time.';
+
+  @override
+  String get agentSettingsDshSubtitle => 'Built-in DSH engine · Native models and presets';
+
+  @override
+  String agentSettingsDshModelSummary(String model) {
+    return 'Default: $model';
+  }
+
+  @override
+  String agentSettingsDetectedReady(String host) {
+    return 'Detected on $host';
+  }
+
+  @override
+  String get agentSettingsPendingBadge => 'Pending';
+
+  @override
+  String get agentSettingsSetupBadge => 'Set up';
+
+  @override
+  String agentSettingsNotDetectedSubtitle(String host) {
+    return 'CLI not detected on $host';
+  }
+
+  @override
+  String agentSettingsPendingProfileSubtitle(String agent, String host) {
+    return '$agent · Waiting for CLI on $host';
+  }
+
+  @override
+  String agentSettingsModelMissingSubtitle(String agent, String model) {
+    return '$agent · Model “$model” isn’t advertised right now';
+  }
+
+  @override
+  String get agentSettingsSurfaceBoth => 'Chat · CLI';
+
+  @override
+  String get agentSettingsManageModels => 'Models and providers';
+
+  @override
+  String get agentSettingsManageModelsHint => 'Configure built-in DeepSeek or custom API models';
+
+  @override
+  String get agentSettingsManagePresets => 'Agent presets';
+
+  @override
+  String get agentSettingsConnectRemote => 'Connect remote host';
+
+  @override
+  String get agentSettingsConnectRemoteHint => 'Use CLIs installed on your computer or server';
+
+  @override
+  String agentSettingsCreateForAgent(String agent) {
+    return 'Create named profile for $agent';
+  }
+
+  @override
+  String get agentSettingsCreateDshAssistant => 'Create DSH model assistant';
+
+  @override
+  String get agentSettingsCreateDshAssistantHint => 'Use a model from this host and choose an optional role preset.';
+
+  @override
+  String get agentProfileAddTitle => 'Add agent';
+
+  @override
+  String get agentProfileEditTitle => 'Edit agent';
+
+  @override
+  String get agentProfileBasicSection => 'Basics';
+
+  @override
+  String get agentProfileNameLabel => 'Name';
+
+  @override
+  String get agentProfileNameHint => 'For example, Code review';
+
+  @override
+  String get agentProfileNameRequired => 'Enter a name';
+
+  @override
+  String get agentProfileEngineSection => 'Runtime';
+
+  @override
+  String get agentProfileEngineDshHint => 'Native DSH engine · Ready immediately on this host';
+
+  @override
+  String get agentProfileEngineDetectedHint => 'CLI detected on this host';
+
+  @override
+  String get agentProfileEnginePendingHint => 'CLI not detected yet · Saves as pending until installed';
+
+  @override
+  String get agentProfileEngineUnavailableHint => 'Not detected on this host right now';
+
+  @override
+  String get agentProfileDshConfigSection => 'Native DSH settings';
+
+  @override
+  String get agentProfileExternalConfigSection => 'CLI settings';
+
+  @override
+  String get agentProfileModelLabel => 'Model';
+
+  @override
+  String get agentProfileModelHostDefault => 'Host default';
+
+  @override
+  String get agentProfileModelUseDefault => 'Use default';
+
+  @override
+  String agentProfileModelNotInCatalog(String model) {
+    return 'Saved model “$model” isn’t in the current model list';
+  }
+
+  @override
+  String agentProfileExternalNoModels(String agent) {
+    return '$agent will use the host’s default model.';
+  }
+
+  @override
+  String agentProfileExternalPendingTitle(String agent, String host) {
+    return '$agent isn’t detected on $host yet';
+  }
+
+  @override
+  String get agentProfileExternalPendingBody =>
+      'Save it now. Once this host detects the CLI, you can launch it from New chat.';
+
+  @override
+  String get agentProfileExternalPendingSetupAction => 'CLI setup and recheck';
+
+  @override
+  String get agentProfilePresetLabel => 'Agent preset';
+
+  @override
+  String get agentProfilePresetHostDefault => 'Host default';
+
+  @override
+  String get agentProfilePresetUnavailable => 'Host presets aren’t available right now';
+
+  @override
+  String agentProfileDeleteTitle(String name) {
+    return 'Remove “$name”?';
+  }
+
+  @override
+  String agentProfileDeleteBody(String host) {
+    return 'This removes the configuration saved on this device for $host. You can still open existing conversations from history.';
+  }
+
+  @override
+  String get agentProfileDeleteAction => 'Remove agent';
+
+  @override
+  String agentProfileSaved(String name) {
+    return 'Saved “$name”';
+  }
+
+  @override
+  String agentProfileDeleted(String name) {
+    return 'Removed “$name”';
+  }
+
+  @override
+  String agentProfileSaveFailed(String error) {
+    return 'Couldn’t save agent: $error';
+  }
+
+  @override
+  String agentProfileDeleteFailed(String error) {
+    return 'Couldn’t remove agent: $error';
+  }
+
+  @override
+  String agentSetupTitle(String agent) {
+    return 'Set up $agent';
+  }
+
+  @override
+  String agentSetupDetectedTitle(String agent, String host) {
+    return '$agent is ready on $host';
+  }
+
+  @override
+  String agentSetupDetectedBody(String agent) {
+    return 'This host now detects $agent. You can start conversations with it right away.';
+  }
+
+  @override
+  String agentSetupUnavailableLocalBody(String agent, String binary) {
+    return 'The local engine couldn’t find the $agent command, $binary. Connect a computer where it’s installed, or see the official setup guide.';
+  }
+
+  @override
+  String agentSetupUnavailableRemoteBody(String agent, String binary, String host) {
+    return 'Set up $agent on $host using the official guide. Once you can run $binary in that host’s terminal, tap Recheck.';
+  }
+
+  @override
+  String agentSetupLegacyHostBody(String host) {
+    return 'You can use DSH assistants on $host. For external CLIs, switch to a host that supports them.';
+  }
+
+  @override
+  String get agentSetupRecheckAction => 'Recheck';
+
+  @override
+  String agentSetupChecking(String host) {
+    return 'Checking $host…';
+  }
+
+  @override
+  String agentSetupOfficialDocs(String agent) {
+    return 'Official $agent CLI docs';
+  }
+
+  @override
+  String agentSetupSavePending(String agent) {
+    return 'Save a $agent configuration';
+  }
+
+  @override
+  String agentSetupEditPending(String name) {
+    return 'Edit “$name”';
+  }
+
+  @override
+  String get agentLaunchCustomSection => 'Custom agents';
+
+  @override
+  String get agentLaunchNeedsSetupSection => 'Other CLIs (setup required)';
+
+  @override
+  String get agentLaunchManageAgents => 'Manage agents';
+
+  @override
+  String agentLaunchProfileUnavailableNotice(String name) {
+    return '“$name” isn’t ready on this host right now. Recheck availability or update its setup.';
+  }
+
+  @override
+  String agentLaunchProfileCliPending(String agent) {
+    return '$agent · CLI not detected';
+  }
+
+  @override
+  String agentLaunchProfileModelMissing(String agent) {
+    return '$agent · Model unavailable';
+  }
+
+  @override
+  String get agentLaunchDshOnlyHint => 'DSH is ready. Select another agent below to set it up.';
+
+  @override
+  String get agentLaunchLegacyHint =>
+      'This host supports native DSH chat. Use a custom DSH model assistant or connect a host with external CLIs.';
+
+  @override
+  String get agentSettingsHeaderSubtitle => 'Manage agents, defaults, and commands';
+
+  @override
+  String get agentSettingsOpenModeSection => 'How agents open';
+
+  @override
+  String get agentSettingsOpenModeHint => 'Default way agents open on this host.';
+
+  @override
+  String get agentSettingsOpenModeChatTitle => 'Chat';
+
+  @override
+  String get agentSettingsOpenModeChatBody => 'Rich messages, visual content, and images.';
+
+  @override
+  String get agentSettingsOpenModeCliTitle => 'Terminal';
+
+  @override
+  String get agentSettingsOpenModeCliBody => 'Each agent’s own CLI.';
+
+  @override
+  String get agentSettingsOpenModePerAgent => 'Choose per agent';
+
+  @override
+  String get agentSettingsNewAgentsSection => 'New agents';
+
+  @override
+  String get agentSettingsNewAgentsHint => 'Default settings for new agents on the selected host';
+
+  @override
+  String get agentSettingsPermissionLabel => 'Permissions';
+
+  @override
+  String get agentSettingsPermissionHint =>
+      'What new agents can do without asking. Configure individual external CLIs below.';
+
+  @override
+  String get agentSettingsPermissionUnavailable => 'Connect to a host to change default permissions';
+
+  @override
+  String get agentSettingsPermissionFullSettings => 'All permission settings';
+
+  @override
+  String get agentSettingsInstalledSection => 'Installed';
+
+  @override
+  String agentSettingsDetectedBadge(int count) {
+    return '$count detected';
+  }
+
+  @override
+  String get agentSettingsDefaultBadge => 'Default';
+
+  @override
+  String get agentSettingsSetDefault => 'Set as default agent';
+
+  @override
+  String get agentSettingsAlreadyDefault => 'Current default agent';
+
+  @override
+  String get agentSettingsCommandConfig => 'Command & config';
+
+  @override
+  String get agentSettingsCommandPreviewLabel => 'Command preview';
+
+  @override
+  String get agentSettingsCommandHostManagedNote =>
+      'External CLI commands are controlled by the host profile (DSH_GO_AGENT_PROFILES) and task mode; mobile does not inject arbitrary shell flags.';
+
+  @override
+  String get agentSettingsPerAgentSurfaceLabel => 'Open surface';
+
+  @override
+  String agentSettingsFollowGlobalDefault(String mode) {
+    return 'Follow default ($mode)';
+  }
+
+  @override
+  String get agentSettingsPerAgentCollabModeLabel => 'Default collaboration access';
+
+  @override
+  String get agentSettingsPerAgentCollabWrite => 'Allow worktree writes';
+
+  @override
+  String get agentSettingsPerAgentCollabReadOnly => 'Read-only / Plan mode';
+
+  @override
+  String agentSettingsEnableToggleSemantics(String agent) {
+    return 'Enable $agent';
+  }
+
+  @override
+  String get agentSettingsDisabledStatus => 'Disabled (existing history stays resumable)';
+
+  @override
+  String get agentSettingsKeepOneEnabledNotice => 'Keep at least one agent enabled.';
+
+  @override
+  String get agentSettingsMoreActions => 'More actions';
+
+  @override
+  String get agentSettingsBuiltInBadge => 'Built-in';
+
+  @override
+  String get agentSettingsDisabledBadge => 'Disabled';
+
+  @override
+  String agentSettingsDisabledProfileSubtitle(String agent, String host) {
+    return '$agent · Disabled on $host';
+  }
+
+  @override
+  String agentLaunchProfileDisabled(String agent) {
+    return '$agent · Disabled';
+  }
+
+  @override
+  String agentSetupDisabledBody(String agent, String host) {
+    return '$agent is installed on $host, but disabled. Enable it in Agents settings to start new conversations.';
+  }
+
+  @override
+  String get agentSettingsSaveFailed => 'Couldn’t save agent settings. Previous settings were restored.';
+
+  @override
+  String get agentSettingsPermissionPlan => 'Plan mode';
+
+  @override
+  String get agentSettingsPermissionAcceptEdits => 'Accept edits';
+
+  @override
+  String get agentSidebarTabOpen => 'Open';
+
+  @override
+  String get agentSidebarTabHistory => 'History';
+
+  @override
+  String get agentSidebarOpenSection => 'Agent conversations';
+
+  @override
+  String agentSidebarChildTasksCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count subtasks', one: '1 subtask');
+    return '$_temp0';
+  }
+
+  @override
+  String get agentSidebarDraftBadge => 'Draft';
+
+  @override
+  String get agentSidebarStatusRunning => 'Running';
+
+  @override
+  String get agentSidebarStatusWaiting => 'Waiting';
+
+  @override
+  String get agentSidebarStatusIdle => 'Idle';
+
+  @override
+  String get agentSidebarStatusCompleted => 'Completed';
+
+  @override
+  String get agentSidebarStatusFailed => 'Failed';
+
+  @override
+  String get agentSidebarStatusStopped => 'Stopped';
+
+  @override
+  String get agentSidebarSurfaceChat => 'Chat';
+
+  @override
+  String get agentSidebarSurfaceCli => 'CLI';
+
+  @override
+  String get agentSidebarUntitled => 'Untitled conversation';
+
+  @override
+  String get agentSidebarUnread => 'Unread';
+
+  @override
+  String get agentSidebarAllAgents => 'All';
+
+  @override
+  String get agentSidebarScopeWorkspace => 'Workspace';
+
+  @override
+  String get agentSidebarScopeAll => 'All workspaces';
+
+  @override
+  String get agentSidebarHistorySearchHint => 'Search history…';
+
+  @override
+  String get agentSidebarHistoryEmpty => 'No conversation history yet';
+
+  @override
+  String get agentSidebarHistoryEmptyFiltered => 'No matching conversations';
+
+  @override
+  String get agentSidebarHistoryLoadFailed => 'Couldn’t load conversation history';
+
+  @override
+  String get agentSidebarHistoryLoadMore => 'Load more';
+
+  @override
+  String get agentSidebarHistoryLoadingMore => 'Loading…';
+
+  @override
+  String get agentSidebarHistoryPreview => 'Preview';
+
+  @override
+  String get agentSidebarHistoryHidePreview => 'Hide preview';
+
+  @override
+  String get agentSidebarHistoryPreviewEmpty => 'No recent messages to preview';
+
+  @override
+  String get agentSidebarHistoryPreviewFailed => 'Couldn’t load preview';
+
+  @override
+  String get agentSidebarHistoryResume => 'Resume';
+
+  @override
+  String get agentSidebarHistoryOpen => 'Open';
+
+  @override
+  String get agentSidebarHistoryResuming => 'Resuming…';
+
+  @override
+  String agentSidebarHistoryResumeFailed(String error) {
+    return 'Couldn’t resume conversation: $error';
+  }
+
+  @override
+  String agentSidebarHistoryNativeId(String id) {
+    return 'Native ID $id';
+  }
+
+  @override
+  String get agentSidebarHistoryUnknownDir => 'Other directory';
+
+  @override
+  String get agentSidebarCloseTabOnly => 'Close tab';
+
+  @override
+  String get agentSidebarCloseTabNotice => 'Closes this tab only — does not stop running processes or delete history';
+
+  @override
+  String agentSidebarTabsSheetTitle(int count) {
+    return 'Open tabs ($count)';
+  }
+
+  @override
+  String agentSidebarTabsCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count open tabs', one: '1 open tab');
+    return '$_temp0';
+  }
+
+  @override
+  String get agentSidebarTabsNewTooltip => 'New tab';
+
+  @override
+  String agentSidebarTabsCloseTooltip(String title) {
+    return 'Close “$title” tab';
+  }
+
+  @override
+  String get agentSidebarTabsEmpty => 'No open tabs';
+
+  @override
+  String get agentSidebarTabsCurrent => 'Active';
+
+  @override
+  String get agentSidebarTabsSwipeHint => 'Swipe horizontally to switch tabs';
+
+  @override
+  String get agentSidebarSwitchToChat => 'Switch to chat view';
+
+  @override
+  String get agentSidebarSwitchToCli => 'Switch to CLI view';
+
+  @override
+  String get agentSidebarPreviewRoleUser => 'You';
+
+  @override
+  String get agentSidebarPreviewRoleAssistant => 'Reply';
+
+  @override
+  String get agentSidebarPreviewRoleTool => 'Tool';
+
+  @override
   String get androidShellTitle => 'Android Shell';
 
   @override
@@ -5093,6 +5874,389 @@ class L10nEn extends L10n {
   @override
   String chatArtifactSemantics(String name, String description) {
     return '$name, $description';
+  }
+
+  @override
+  String get collabTab => 'Collab';
+
+  @override
+  String get collabTitle => 'Multi-agent collaboration';
+
+  @override
+  String get collabSubtitle => 'Orchestrate the collaboration agents available on this host';
+
+  @override
+  String get collabAgentsAvailable => 'Available agents';
+
+  @override
+  String get collabAllAgents => 'All';
+
+  @override
+  String get collabAgentDsh => 'DSH';
+
+  @override
+  String get collabAgentCodex => 'Codex';
+
+  @override
+  String get collabAgentAntigravity => 'Antigravity';
+
+  @override
+  String get collabAgentClaude => 'Claude Code';
+
+  @override
+  String get collabAgentGeminiCli => 'Gemini CLI';
+
+  @override
+  String get collabAgentOpenCode => 'OpenCode';
+
+  @override
+  String get collabNewTask => 'New task';
+
+  @override
+  String get collabLeadGoal => 'Send goal to Lead';
+
+  @override
+  String get collabRefresh => 'Refresh board';
+
+  @override
+  String get collabNoTasks => 'No collaboration tasks yet';
+
+  @override
+  String get collabNoTasksHint =>
+      'Create a task for any available agent directly, or send a goal to DSH Lead to decompose automatically.';
+
+  @override
+  String get collabBoardReadFailed => 'Couldn’t load collaboration board';
+
+  @override
+  String get collabNativeTeamOffHint => 'Native Agent Teams is off, but the mixed collaboration board is ready to use.';
+
+  @override
+  String get collabStatusPending => 'Pending';
+
+  @override
+  String get collabStatusRunning => 'Running';
+
+  @override
+  String get collabStatusCompleted => 'Completed';
+
+  @override
+  String get collabStatusFailed => 'Failed';
+
+  @override
+  String get collabStatusCancelled => 'Cancelled';
+
+  @override
+  String get collabStatusUnknown => 'Unknown';
+
+  @override
+  String get collabWritable => 'Writable';
+
+  @override
+  String get collabReadOnly => 'Read-only';
+
+  @override
+  String get collabModeCodexReadOnly => 'Read-only';
+
+  @override
+  String get collabModeClaudePlan => 'Plan mode';
+
+  @override
+  String get collabModeAntigravityPlanSandbox => 'Plan · Sandbox';
+
+  @override
+  String get collabWritableWorktree => 'Allow workspace writes';
+
+  @override
+  String get collabWritableWorktreeHint =>
+      'Off for read-only analysis or review; on lets this task write changes in its worktree.';
+
+  @override
+  String get collabSourceWorktree => 'Upstream worktree reference';
+
+  @override
+  String get collabSourceWorktreeNone => 'No upstream reference';
+
+  @override
+  String collabSourceWorktreeTag(String taskId) {
+    return 'From $taskId';
+  }
+
+  @override
+  String get collabTaskTitle => 'Task title';
+
+  @override
+  String get collabTaskTitleHint => 'For example: Review login debounce changes and edge cases';
+
+  @override
+  String get collabTaskDescription => 'Description';
+
+  @override
+  String get collabTaskDescriptionHint => 'Describe goals, constraints, verification steps or handoff context';
+
+  @override
+  String get collabTaskAgent => 'Agent';
+
+  @override
+  String get collabTaskDependencies => 'Dependencies';
+
+  @override
+  String get collabTaskDependenciesNone => 'No other tasks available as dependencies';
+
+  @override
+  String collabTaskBlockedBy(String deps) {
+    return 'Blocked by $deps';
+  }
+
+  @override
+  String get collabCreateSubmit => 'Create task';
+
+  @override
+  String get collabCreating => 'Creating…';
+
+  @override
+  String collabCreateFailed(String error) {
+    return 'Couldn’t create task: $error';
+  }
+
+  @override
+  String get collabTitleRequired => 'Enter a task title';
+
+  @override
+  String get collabGoalSheetTitle => 'Send goal to DSH Lead';
+
+  @override
+  String get collabGoalSheetHint =>
+      'Describe the outcome and acceptance criteria. DSH Lead will decompose and dispatch tasks using the team’s host tools.';
+
+  @override
+  String get collabGoalFieldLabel => 'Goal';
+
+  @override
+  String get collabGoalFieldHint => 'For example: Implement the API change, review the diff, and add widget tests';
+
+  @override
+  String get collabGoalPreferredAgents => 'Preferred agents (optional)';
+
+  @override
+  String get collabGoalSend => 'Send to Lead';
+
+  @override
+  String get collabGoalSending => 'Sending…';
+
+  @override
+  String get collabGoalSent => 'Goal sent to DSH Lead';
+
+  @override
+  String get collabGoalOpenLead => 'Open chat';
+
+  @override
+  String collabGoalFailed(String error) {
+    return 'Couldn’t send goal: $error';
+  }
+
+  @override
+  String get collabGoalRequired => 'Enter a goal';
+
+  @override
+  String get collabCompleteTask => 'Mark complete';
+
+  @override
+  String get collabCancelTask => 'Cancel task';
+
+  @override
+  String collabCancelTaskConfirm(String title) {
+    return 'Cancel “$title”?';
+  }
+
+  @override
+  String get collabCancelTaskConfirmBody => 'A running task will be stopped; recorded output stays available.';
+
+  @override
+  String collabUpdateFailed(String error) {
+    return 'Action failed: $error';
+  }
+
+  @override
+  String get collabTaskResult => 'Result';
+
+  @override
+  String get collabTaskError => 'Error';
+
+  @override
+  String get collabTaskWorktree => 'Working directory';
+
+  @override
+  String get collabOpenChildSession => 'Open child session';
+
+  @override
+  String get collabOpenWorkspace => 'Open workspace';
+
+  @override
+  String get collabTaskDetails => 'Task details';
+
+  @override
+  String get collabNoSessionYet => 'Child session isn’t ready yet';
+
+  @override
+  String get collabViewTranscript => 'Transcript';
+
+  @override
+  String get collabViewTerminal => 'Terminal';
+
+  @override
+  String get collabTranscriptLoadFailed => 'Couldn’t load transcript';
+
+  @override
+  String get collabTranscriptTool => 'Tool';
+
+  @override
+  String get collabTranscriptToolResult => 'Tool result';
+
+  @override
+  String get collabTranscriptNotReady =>
+      'Native transcript isn’t available yet. Open the live terminal to view output and interact.';
+
+  @override
+  String get collabOpenLiveTerminal => 'Open live terminal';
+
+  @override
+  String get collabRunningTerminalHint => 'Switch to the live terminal for confirmations or streaming output.';
+
+  @override
+  String get collabComposerClaudeHint => 'Send input to Claude Code terminal…';
+
+  @override
+  String get collabComposerCodexHint => 'Send input to Codex terminal…';
+
+  @override
+  String get collabComposerAntigravityHint => 'Send input to Antigravity terminal…';
+
+  @override
+  String get collabComposerGenericHint => 'Send input to task terminal…';
+
+  @override
+  String get collabComposerReadOnlyHint => 'Read-only right now. Take control of the terminal to type';
+
+  @override
+  String get collabComposerEndedHint => 'Terminal process has ended';
+
+  @override
+  String get collabComposerUnavailableHint => 'No terminal is attached to this task yet';
+
+  @override
+  String get collabComposerSend => 'Send';
+
+  @override
+  String get collabTerminalNoId => 'No shared terminal assigned to this task yet';
+
+  @override
+  String get collabTerminalLive => 'Live';
+
+  @override
+  String get collabTerminalReadOnlyLock => 'Read-only';
+
+  @override
+  String get collabTerminalUnlockInput => 'Enable input';
+
+  @override
+  String get collabTerminalLockInput => 'Lock read-only';
+
+  @override
+  String get collabTerminalOtherController => 'Another device holds input';
+
+  @override
+  String get collabTerminalTakeControl => 'Take over';
+
+  @override
+  String collabRunningTasksCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count running', one: '1 running');
+    return '$_temp0';
+  }
+
+  @override
+  String get collabIdleSummary => 'No tasks running';
+
+  @override
+  String get collabStatsAgents => 'Agents';
+
+  @override
+  String get collabStatsTasks => 'Tasks';
+
+  @override
+  String get collabStatsDone => 'Done';
+
+  @override
+  String get collabViewModeList => 'Status list';
+
+  @override
+  String get collabViewModeDag => 'DAG flow';
+
+  @override
+  String collabDagStageTitle(int stage) {
+    return 'Stage $stage';
+  }
+
+  @override
+  String get collabDagRootStage => 'Entry tasks';
+
+  @override
+  String collabDagDepsReady(int done, int total) {
+    return 'Dependencies ready ($done/$total)';
+  }
+
+  @override
+  String collabDagDepsWaiting(int done, int total) {
+    return 'Waiting on deps ($done/$total)';
+  }
+
+  @override
+  String collabLeadReportTitle(String agent) {
+    return '$agent task report';
+  }
+
+  @override
+  String get collabLeadReportViewTranscript => 'View agent transcript';
+
+  @override
+  String get collabLeadReportHideTranscript => 'Hide transcript';
+
+  @override
+  String get collabLeadReportOpenWorkspace => 'Open agent view';
+
+  @override
+  String get collabLeadReportOpenBoard => 'Open board';
+
+  @override
+  String get collabLeadReportTranscriptEmpty => 'No transcript items recorded for this task yet.';
+
+  @override
+  String get collabLeadReportExpandSummary => 'Show full report';
+
+  @override
+  String get collabLeadReportCollapseSummary => 'Collapse report';
+
+  @override
+  String collabHeaderTasksCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count collaboration tasks',
+      one: '1 collaboration task',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get collabOpenLeadChat => 'Open Lead chat';
+
+  @override
+  String get collabDetailTranscriptSection => 'Agent transcript';
+
+  @override
+  String collabDetailTranscriptCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count items', one: '1 item');
+    return '$_temp0';
   }
 
   @override
@@ -18452,6 +19616,13 @@ class L10nEn extends L10n {
   String get searchKwQuickPanel => 'swipe,left swipe,shortcuts,gesture,quick panel,quick access';
 
   @override
+  String get searchKwAgents =>
+      'agents,ai agents,cli,claude code,codex,antigravity,custom agent,assistants,manage agents';
+
+  @override
+  String get searchKwAddAgent => 'add agent,new agent,custom agent,assistant,model assistant';
+
+  @override
   String get selfUpdateTransport => 'Installation route';
 
   @override
@@ -29139,4 +30310,218 @@ class L10nEn extends L10n {
   @override
   String get workspaceRecoveryFailed =>
       'The operation did not finish. Check the local engine status and logs. This page shows whether the index mode changed.';
+
+  @override
+  String get workspaceCleanupTitle => 'Workspace & worktree cleanup';
+
+  @override
+  String get workspaceCleanupSubtitle => 'Review and explicitly select items before any host removal.';
+
+  @override
+  String get workspaceCleanupAction => 'Cleanup preview';
+
+  @override
+  String get workspaceCleanupWorktreesSection => 'Collaboration task worktrees';
+
+  @override
+  String get workspaceCleanupWorktreesHint =>
+      'Host-owned isolated Git worktrees created for collaboration tasks. Removing deletes only those task worktree checkouts.';
+
+  @override
+  String get workspaceCleanupWorktreesUnsupported =>
+      'This host does not expose worktree cleanup inspection yet. Registered workspaces below can still be reviewed; no unconfirmed disk deletion is offered.';
+
+  @override
+  String get workspaceCleanupWorktreesEmpty => 'No collaboration task worktrees to clean up.';
+
+  @override
+  String get workspaceCleanupWorktreesLoadFailed => 'Couldn’t load host collaboration worktrees';
+
+  @override
+  String get workspaceCleanupSelectCleanFinished => 'Select clean finished';
+
+  @override
+  String get workspaceCleanupClearSelection => 'Clear selection';
+
+  @override
+  String workspaceCleanupDirtyBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uncommitted changes',
+      one: '1 uncommitted change',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get workspaceCleanupCleanBadge => 'Clean';
+
+  @override
+  String get workspaceCleanupLockedRunning => 'Task is running';
+
+  @override
+  String get workspaceCleanupLockedReview => 'Referenced by a running review task';
+
+  @override
+  String get workspaceCleanupLockedDirty => 'Has uncommitted changes (kept)';
+
+  @override
+  String get workspaceCleanupRegisteredSection => 'Registered workspaces (unregister only)';
+
+  @override
+  String get workspaceCleanupRegisteredHint =>
+      'Unregistering removes entries from the workspace list only. Host folders and conversations stay intact.';
+
+  @override
+  String get workspaceCleanupRegisteredEmpty => 'No registered workspaces on this host.';
+
+  @override
+  String get workspaceCleanupSelectUnusedWorkspaces => 'Select 0-chat workspaces';
+
+  @override
+  String workspaceCleanupSelectionSummary(int worktrees, int workspaces) {
+    return '$worktrees worktrees · $workspaces workspace registrations selected';
+  }
+
+  @override
+  String get workspaceCleanupNoneSelected => 'Select items above to review removal';
+
+  @override
+  String workspaceCleanupReviewButton(int count) {
+    return 'Review & remove ($count)';
+  }
+
+  @override
+  String get workspaceCleanupConfirmTitle => 'Remove selected items?';
+
+  @override
+  String workspaceCleanupConfirmWorktrees(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count collaboration worktree checkouts',
+      one: '1 collaboration worktree checkout',
+    );
+    return 'The host will remove $_temp0:';
+  }
+
+  @override
+  String workspaceCleanupConfirmWorkspaces(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count workspaces', one: '1 workspace');
+    return 'Unregister $_temp0 (host files and conversations stay):';
+  }
+
+  @override
+  String get workspaceCleanupDirtyAcknowledge => 'I confirm discarding uncommitted changes in selected dirty worktrees';
+
+  @override
+  String get workspaceCleanupConfirmSubmit => 'Remove selected';
+
+  @override
+  String get workspaceCleanupRunning => 'Cleaning up on host…';
+
+  @override
+  String workspaceCleanupDoneSummary(int removed) {
+    String _temp0 = intl.Intl.pluralLogic(removed, locale: localeName, other: '$removed items', one: '1 item');
+    return 'Host confirmed removal of $_temp0';
+  }
+
+  @override
+  String workspaceCleanupPartialSummary(int removed, int skipped) {
+    return 'Host removed $removed, skipped or failed $skipped';
+  }
+
+  @override
+  String workspaceCleanupFailed(String error) {
+    return 'Cleanup failed: $error';
+  }
+
+  @override
+  String get githubWorkTitle => 'GitHub work';
+
+  @override
+  String get githubWorkSubtitle => 'Inspect issues and PRs via the connected host’s repo and gh CLI';
+
+  @override
+  String get githubWorkWorkspaceLabel => 'Workspace';
+
+  @override
+  String githubWorkIssuesTab(int count) {
+    return 'Issues ($count)';
+  }
+
+  @override
+  String githubWorkPrsTab(int count) {
+    return 'PRs ($count)';
+  }
+
+  @override
+  String get githubWorkEmptyIssues => 'No open issues in this repository.';
+
+  @override
+  String get githubWorkEmptyPrs => 'No open pull requests in this repository.';
+
+  @override
+  String get githubWorkDraftBadge => 'Draft';
+
+  @override
+  String get githubWorkDispatchAgent => 'Dispatch to agent';
+
+  @override
+  String get githubWorkSendToLead => 'Send to Lead collaboration';
+
+  @override
+  String get githubWorkOpenInBrowser => 'Open on GitHub';
+
+  @override
+  String get githubWorkReadOnlyNote =>
+      'Mutations such as merge or close stay on GitHub web or via authenticated host CLI.';
+
+  @override
+  String get githubWorkHostUnsupportedTitle => 'GitHub work API not available on this host';
+
+  @override
+  String get githubWorkHostUnsupportedBody =>
+      'This host doesn’t expose read-only GitHub issue/PR inspection yet. You can start an agent in this workspace, open the host terminal to run gh, or switch hosts.';
+
+  @override
+  String get githubWorkGhMissingTitle => 'GitHub CLI (gh) not detected on host';
+
+  @override
+  String get githubWorkGhMissingBody =>
+      'Install and authenticate gh on this host, then refresh to browse issues and pull requests.';
+
+  @override
+  String get githubWorkGhUnauthTitle => 'GitHub CLI (gh) is not signed in on host';
+
+  @override
+  String get githubWorkGhUnauthBody => 'Run gh auth login in the host terminal, then refresh this view.';
+
+  @override
+  String get githubWorkNotGitRepoTitle => 'Not a Git repository';
+
+  @override
+  String get githubWorkNotGitRepoBody => 'Choose a workspace backed by a GitHub repository.';
+
+  @override
+  String get githubWorkNotGitHubTitle => 'No GitHub remote detected';
+
+  @override
+  String get githubWorkNotGitHubBody => 'This repository’s origin remote does not point to GitHub.';
+
+  @override
+  String get githubWorkLoadFailed => 'Couldn’t read GitHub status from host';
+
+  @override
+  String get githubWorkStartAgentInWorkspace => 'Start agent in workspace';
+
+  @override
+  String get githubWorkOpenTerminal => 'Open host terminal';
+
+  @override
+  String get githubWorkSwitchHost => 'Switch remote host';
+
+  @override
+  String get githubWorkHostIdentityRequired => 'Connect and verify this host to add or remove GitHub references.';
 }

@@ -4,6 +4,7 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'connection_state.dart';
+import 'read_list_identity.dart' show readListLiveConnectionProvider;
 
 /// The active host's client, or null while not connected.
 DshClient? _client(Ref ref) => ref.watch(activeConnectionProvider).value?.client;
@@ -79,7 +80,7 @@ final skillsProvider = FutureProvider.autoDispose.family<List<SkillInfo>?, Strin
 
 /// Agent presets in the Host's order; refreshed when the default changes.
 final agentPresetsProvider = FutureProvider.autoDispose<List<AgentPresetInfo>?>((ref) async {
-  final client = _client(ref);
+  final client = ref.watch(readListLiveConnectionProvider)?.client;
   if (client == null) return null;
   _refreshOn(ref, client, const {'agent-preset/selected', 'settings/document-updated'});
   return client.listAgentPresets();

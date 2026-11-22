@@ -30,6 +30,7 @@ final class UserChatItem extends ChatItem {
     required this.files,
     this.requestId,
     this.sourceKind = 'user',
+    this.sourceRaw,
   });
 
   final int seq;
@@ -41,6 +42,8 @@ final class UserChatItem extends ChatItem {
   /// Matches the `requestId` returned by `DshClient.prompt` (optimistic echo).
   final String? requestId;
   final String sourceKind;
+  final JsonMap? sourceRaw;
+  bool get isAgentResultNotice => MessageSource.isAgentResultNotice(sourceKind, sourceRaw);
 
   @override
   String get key => 'u$seq';
@@ -479,7 +482,10 @@ class _DurableFold {
 
   /// Whether [apply] can change what [build] gives for [event].
   static bool folds(SessionLogEvent event, bool showSyntheticUserMessages) => switch (event) {
-    UserMessageEvent() => event.isHumanPrompt || showSyntheticUserMessages,
+    UserMessageEvent(:final message) =>
+      event.isHumanPrompt ||
+          MessageSource.isAgentResultNotice(message.source.kind, message.source.raw) ||
+          showSyntheticUserMessages,
     AssistantMessageEvent() ||
     ToolCallEvent() ||
     ToolResultEvent() ||
@@ -502,7 +508,7 @@ class _DurableFold {
   void apply(SessionLogEvent event) {
     switch (event) {
       case UserMessageEvent(:final message):
-        if (!event.isHumanPrompt && !showSyntheticUserMessages) break;
+        if (!folds(event, showSyntheticUserMessages)) break;
         items.add(
           UserChatItem(
             seq: event.seq,
@@ -512,6 +518,7 @@ class _DurableFold {
             files: message.parts.whereType<FilePart>().map((p) => p.attachment).toList(),
             requestId: event.requestId,
             sourceKind: message.source.kind,
+            sourceRaw: message.source.raw,
           ),
         );
       case AssistantMessageEvent(:final message):

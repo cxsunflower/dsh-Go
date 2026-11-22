@@ -1,0 +1,78 @@
+--- a/node_modules/@deepseek-ai/dsh-api-session-controller/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-api-session-controller/lib/index.js
+@@ -1042,6 +1042,7 @@
+ 	constructor(ctx) {
+ 		this.ctx = ctx;
+ 		ctx.sessionProjections.onEventChanged((session, changes, seq) => {
++			if (isAgentTerminalOwner(session.id)) return;
+ 			this.broadcast({
+ 				type: "projection",
+ 				sessionId: session.id,
+@@ -1081,6 +1082,7 @@
+ 	projectionBaseline(sessions) {
+ 		const blocks = Object.create(null);
+ 		for (const session of sessions) {
++			if (isAgentTerminalOwner(session.id)) continue;
+ 			const snapshot = this.ctx.sessionProjections.snapshot(session);
+ 			blocks[session.id] = {
+ 				asOfSeq: snapshot.asOfSeq,
+@@ -2772,6 +2774,7 @@
+ 		let yieldDeadline = performance.now() + this.workSliceMs;
+ 		for (const record of records) {
+ 			signal?.throwIfAborted();
++			if (isAgentTerminalOwner(record.header.id)) continue;
+ 			const live = this.ctx.sessions.get(record.header.id);
+ 			if (live !== void 0) items.push(this.summaryFor(live));
+ 			else if (record.header.cwd !== void 0) cold.push(record);
+@@ -2866,7 +2869,7 @@
+ 		try {
+ 			const visible = await provider.listSessions(signal);
+ 			signal.throwIfAborted();
+-			const visibleIds = new Set(visible.filter((record) => record.header.cwd !== void 0).map((record) => record.header.id));
++			const visibleIds = new Set(visible.filter((record) => record.header.cwd !== void 0 && !isAgentTerminalOwner(record.header.id)).map((record) => record.header.id));
+ 			if (visibleIds.size === 0) return {
+ 				items: [],
+ 				hasMore: false
+@@ -2976,6 +2979,10 @@
+ }
+ function updatedAt(header, metadata) {
+ 	return Math.max(header.createdAt, metadata?.lastPromptAt ?? 0);
++}
++// Bridge PTY owners are addressable by terminal/attach, but are not chats.
++function isAgentTerminalOwner(id) {
++	return id.startsWith("dsh-go-agent-owner-");
+ }
+ function listFields(header) {
+ 	return {
+@@ -3881,25 +3888,25 @@
+ 			ctx.plugin(SessionSkillCatalog);
+ 			ctx.plugin(ArchivedSessionGate);
+ 			ctx.on("session/created", (session) => {
+-				ctx.emit("api-session/added", this.listState.summaryFor(session));
++				if (!isAgentTerminalOwner(session.id)) ctx.emit("api-session/added", this.listState.summaryFor(session));
+ 			});
+ 			ctx.on("session/disposed", (session) => {
+-				ctx.emit("api-session/removed", session.id);
++				if (!isAgentTerminalOwner(session.id)) ctx.emit("api-session/removed", session.id);
+ 			});
+ 			const publishAgentAvailability = ({ agent }) => {
+-				if (ctx.sessions.get(agent.id) === agent.session) ctx.emit("api-session/added", this.listState.summaryFor(agent.session));
++				if (!isAgentTerminalOwner(agent.id) && ctx.sessions.get(agent.id) === agent.session) ctx.emit("api-session/added", this.listState.summaryFor(agent.session));
+ 			};
+ 			ctx.on("agent/created", publishAgentAvailability);
+ 			ctx.on("agent/disposed", publishAgentAvailability);
+ 			ctx.on("agent/status", ({ agent, status }) => {
+-				ctx.emit("api-session/status", agent.id, status === "running");
++				if (!isAgentTerminalOwner(agent.id)) ctx.emit("api-session/status", agent.id, status === "running");
+ 			});
+ 			ctx.on("agent/error", ({ agent, error }) => {
+-				ctx.emit("api-session/error", agent.id, errorChain(error));
++				if (!isAgentTerminalOwner(agent.id)) ctx.emit("api-session/error", agent.id, errorChain(error));
+ 			});
+ 			ctx.on("session/event", (session, event) => {
+ 				if (event.type !== "user/message" || event.data.source.kind !== "user") return;
+-				ctx.emit("api-session/activity", session.id, event.time);
++				if (!isAgentTerminalOwner(session.id)) ctx.emit("api-session/activity", session.id, event.time);
+ 			});
+ 		}
+ 		/**

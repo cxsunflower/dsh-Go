@@ -32,6 +32,7 @@ import '../../../state/composer_insert.dart';
 import '../../../state/hosts_state.dart';
 import '../../../state/sessions_state.dart';
 import '../../../ui_config/ui_config_model.dart';
+import '../../agents/agent_launch_sheet.dart' show openNewConversationEntry;
 import '../../features/all_features_page.dart' show dshWebOpenerProvider;
 import '../../common/app_dialog.dart';
 import '../../features/feature_catalog.dart';
@@ -810,7 +811,7 @@ Future<void> openNativePage(BuildContext context, WidgetRef ref, String id, {Str
   switch (page) {
     case 'new-chat':
       navigator.popUntil((route) => route.isFirst);
-      ref.read(currentSessionProvider.notifier).select(null);
+      await openNewConversationEntry(context, ref);
       return;
     case 'settings':
       await navigator.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));

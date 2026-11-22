@@ -33,7 +33,7 @@ class _Current extends CurrentSessionController {
   @override
   String? build() => 'working';
   @override
-  void select(String? sessionId) => state = sessionId;
+  void select(String? sessionId, {String? creatingDraftKey}) => state = sessionId;
 }
 
 void main() {

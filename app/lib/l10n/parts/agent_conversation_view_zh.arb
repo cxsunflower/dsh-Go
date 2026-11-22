@@ -1,0 +1,64 @@
+{
+  "agentConvSurfaceChat": "对话",
+  "agentConvSurfaceCli": "CLI",
+  "agentConvStatusDraft": "新建",
+  "agentConvStatusIdle": "空闲",
+  "agentConvStatusStopped": "已停止",
+  "agentConvStatusHistoric": "历史记录",
+  "agentConvDraftReadyTitle": "准备开始 {agent} 对话",
+  "@agentConvDraftReadyTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentConvDraftReadyHint": "发送首条消息即可启动真实会话，或直接切换到 CLI 进入交互终端。",
+  "agentConvDraftModelLabel": "模型",
+  "agentConvSelectModel": "选择模型",
+  "agentConvModelDefault": "默认模型",
+  "agentConvStartingSession": "正在启动 {agent}…",
+  "@agentConvStartingSession": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentConvStartingCli": "正在启动 {agent} CLI…",
+  "@agentConvStartingCli": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentConvResumingSession": "正在恢复会话…",
+  "agentConvResumeAction": "恢复会话",
+  "agentConvResumeInCli": "恢复并打开 CLI",
+  "agentConvHistoricReadOnlyHint": "这是历史会话记录，点击恢复以继续交互。",
+  "agentConvHistoricNoResumeHint": "这是只读历史会话，当前无法恢复。",
+  "agentConvHistoricCliHint": "当前历史会话尚未启动实时终端，点击下方恢复会话以连接 CLI。",
+  "agentConvNoMessagesYet": "还没有对话记录，可发送消息或切换到 CLI 查看实时输出。",
+  "agentConvRefreshTranscript": "刷新记录",
+  "agentConvOpenDrawer": "打开列表",
+  "agentConvErrorCliMissingTitle": "未找到 CLI 或不可用",
+  "agentConvErrorLoginRequiredTitle": "需要登录认证",
+  "agentConvErrorRateLimitTitle": "已达使用限额",
+  "agentConvErrorStartFailedTitle": "没能启动会话",
+  "agentConvErrorResumeFailedTitle": "没能恢复会话",
+  "agentConvComposerDraftClaudeHint": "向 Claude Code 发送消息…",
+  "agentConvComposerDraftCodexHint": "向 Codex 发送消息…",
+  "agentConvComposerDraftAntigravityHint": "向 Antigravity 发送消息…",
+  "agentConvComposerDraftGenericHint": "向 {agent} 发送消息…",
+  "@agentConvComposerDraftGenericHint": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentConvTranscriptStream": "输出",
+  "agentConvTranscriptError": "错误",
+  "agentConvStartNewConversation": "开启新对话"
+}

@@ -1,0 +1,136 @@
+{
+  "workspaceCleanupTitle": "清理工作区与工作树",
+  "workspaceCleanupSubtitle": "先审查再勾选要移除的项目，所有操作均需显式确认。",
+  "workspaceCleanupAction": "清理预览",
+  "workspaceCleanupWorktreesSection": "协作任务工作树",
+  "workspaceCleanupWorktreesHint": "仅包含主机由协作任务创建的隔离 Git 工作树；移除后会删除对应临时工作树目录。",
+  "workspaceCleanupWorktreesUnsupported": "当前主机未提供工作树清理接口。下方仅展示可审查的已登记工作区，不会执行未确认的磁盘删除。",
+  "workspaceCleanupWorktreesEmpty": "当前没有待清理的协作工作树。",
+  "workspaceCleanupWorktreesLoadFailed": "没能读取主机协作工作树列表",
+  "workspaceCleanupSelectCleanFinished": "仅选已完成且干净项",
+  "workspaceCleanupClearSelection": "清空选择",
+  "workspaceCleanupDirtyBadge": "{count} 项未提交改动",
+  "@workspaceCleanupDirtyBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupCleanBadge": "干净",
+  "workspaceCleanupLockedRunning": "任务运行中，不可移除",
+  "workspaceCleanupLockedReview": "正被运行中的审查任务引用",
+  "workspaceCleanupLockedDirty": "含未提交改动（已保护保留）",
+  "workspaceCleanupRegisteredSection": "已登记工作区（仅取消登记）",
+  "workspaceCleanupRegisteredHint": "取消登记只会从工作区列表移除，不会删除主机文件夹或已有对话记录。",
+  "workspaceCleanupRegisteredEmpty": "当前主机没有已登记的工作区。",
+  "workspaceCleanupSelectUnusedWorkspaces": "选择无对话工作区",
+  "workspaceCleanupSelectionSummary": "已选 {worktrees} 个工作树 · {workspaces} 个工作区登记",
+  "@workspaceCleanupSelectionSummary": {
+    "placeholders": {
+      "worktrees": {
+        "type": "int"
+      },
+      "workspaces": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupNoneSelected": "请先勾选要清理的项目",
+  "workspaceCleanupReviewButton": "审查并移除（{count}）",
+  "@workspaceCleanupReviewButton": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupConfirmTitle": "确认移除所选项目？",
+  "workspaceCleanupConfirmWorktrees": "将由主机移除 {count} 个协作任务工作树目录：",
+  "@workspaceCleanupConfirmWorktrees": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupConfirmWorkspaces": "将取消 {count} 个工作区登记（主机文件与历史对话保留）：",
+  "@workspaceCleanupConfirmWorkspaces": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupDirtyAcknowledge": "我已确认丢弃所选工作树中的未提交改动",
+  "workspaceCleanupConfirmSubmit": "确认移除",
+  "workspaceCleanupRunning": "正在执行主机清理…",
+  "workspaceCleanupDoneSummary": "主机已确认移除 {removed} 项",
+  "@workspaceCleanupDoneSummary": {
+    "placeholders": {
+      "removed": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupPartialSummary": "主机已移除 {removed} 项，跳过或失败 {skipped} 项",
+  "@workspaceCleanupPartialSummary": {
+    "placeholders": {
+      "removed": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceCleanupFailed": "清理失败：{error}",
+  "@workspaceCleanupFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "githubWorkTitle": "GitHub 工作台",
+  "githubWorkSubtitle": "通过当前连接主机的仓库与 gh 状态查看议题与 PR",
+  "githubWorkWorkspaceLabel": "工作区",
+  "githubWorkIssuesTab": "议题 ({count})",
+  "@githubWorkIssuesTab": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "githubWorkPrsTab": "PR ({count})",
+  "@githubWorkPrsTab": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "githubWorkEmptyIssues": "当前仓库没有开放的议题。",
+  "githubWorkEmptyPrs": "当前仓库没有开放的 Pull Request。",
+  "githubWorkDraftBadge": "草稿",
+  "githubWorkDispatchAgent": "派发给智能体处理",
+  "githubWorkSendToLead": "交给当前 Lead 协作",
+  "githubWorkOpenInBrowser": "在 GitHub 打开",
+  "githubWorkReadOnlyNote": "合并、关闭等写操作请通过 GitHub 网页或在主机终端授权后执行。",
+  "githubWorkHostUnsupportedTitle": "当前主机未提供 GitHub 工作接口",
+  "githubWorkHostUnsupportedBody": "此主机暂未暴露只读 GitHub 议题/PR 读取接口。你可以直接在该工作区启动智能体、打开主机终端运行 gh，或切换到支持该能力的主机。",
+  "githubWorkGhMissingTitle": "主机未检测到 GitHub CLI（gh）",
+  "githubWorkGhMissingBody": "在主机安装并登录 gh 后刷新即可直接浏览该仓库的议题与 PR。",
+  "githubWorkGhUnauthTitle": "主机上的 gh 尚未登录",
+  "githubWorkGhUnauthBody": "请在主机终端运行 gh auth login 完成授权，然后刷新本页。",
+  "githubWorkNotGitRepoTitle": "当前目录不是 Git 仓库",
+  "githubWorkNotGitRepoBody": "请选择包含 GitHub 远程仓库的工作区。",
+  "githubWorkNotGitHubTitle": "未检测到 GitHub 远程仓库",
+  "githubWorkNotGitHubBody": "当前仓库的 origin 未指向 GitHub，可切换其他工作区。",
+  "githubWorkLoadFailed": "没能读取当前主机的 GitHub 状态",
+  "githubWorkStartAgentInWorkspace": "在工作区启动智能体",
+  "githubWorkOpenTerminal": "打开主机终端",
+  "githubWorkSwitchHost": "切换远程主机",
+  "githubWorkHostIdentityRequired": "连接并确认当前主机后，才能添加或移除 GitHub 引用。"
+}

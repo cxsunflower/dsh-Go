@@ -1,6 +1,9 @@
 # Layer applied when a profile lists this bundle (`dsh plugin add dsh-go-bridge` on a remote
 # host). The dsh-app runtime loads it by path from /etc/dsh-app/dsh-web.patch.yml instead.
 - insert:
+    # The host entry registers collaboration_list, collaboration_task and
+    # collaboration_transcript on delegating Leads. Both the model tools and
+    # the authenticated /dsh-go/v1/collaboration routes use that Lead's board.
     - id: dsh-go-bridge
       name: dsh-go-bridge
     # rtbuild.py copies the rows below this line into that overlay too, so both get them.

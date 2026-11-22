@@ -198,6 +198,14 @@ class MessageSource {
 
   bool get isHuman => kind == 'user';
 
+  /// Structured result returned to a Lead by the host or its native subagent.
+  static bool isAgentResultNotice(String kind, Map<String, Object?>? source) => switch (kind) {
+    'dsh-go-collaboration' => true,
+    'subagent-settled' =>
+      source?['form'] == 'notice' && (asString(source?['senderSessionId'])?.trim().isNotEmpty ?? false),
+    _ => false,
+  };
+
   /// Client `requestId` of the prompt (`session/prompt`), echoed as `rpcId`.
   String? get requestId => asString(raw['rpcId']);
   String? get provider => asString(raw['provider']);

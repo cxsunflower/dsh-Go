@@ -6,7 +6,7 @@
 //                      its replay; a lone character card → 酒馆; anything
 //                      else → 新对话 with the text and attachments in the
 //                      composer, not sent
-//   launcher shortcut  新对话 / 语音输入 → 新对话 (listening) · a recent
+//   launcher shortcut  新对话 → agent chooser · 语音输入 → 新对话 (listening) · a recent
 //                      conversation → that conversation, on its host
 //   Quick Settings     新对话
 //   pet screenshot     新对话 with the image attached, focused and unsent
@@ -31,12 +31,14 @@ import '../../l10n/l10n.dart';
 import '../../links/app_links.dart';
 import '../../links/launcher_entries.dart';
 import '../../links/share_intake.dart';
+import '../../state/agent_conversations_state.dart';
 import '../../state/android_features.dart';
 import '../../state/attachments.dart';
 import '../../state/compose_inbox.dart';
 import '../../state/draft_store.dart';
 import '../../state/hosts_state.dart';
 import '../../state/sessions_state.dart';
+import '../agents/agent_launch_sheet.dart';
 import '../common/discard_guard.dart';
 import '../tavern/tavern_deepseek_import.dart';
 import '../tavern/tavern_intake.dart';
@@ -125,7 +127,9 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
     await _showChat();
     if (!mounted) return ComposeRequest.discardShare(share);
     final request = await ComposeRequest.fromShare(share, heldBytes: _heldDraftBytes);
-    if (mounted) ref.read(composeInboxProvider.notifier).push(request);
+    if (!mounted) return;
+    ref.read(agentWorkbenchProvider.notifier).showNative(null);
+    ref.read(composeInboxProvider.notifier).push(request);
   }
 
   /// Bytes the draft this arrival lands in already holds; share loading checks
@@ -144,7 +148,17 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
         // The microphone opens only for an app on screen; the shortcut's
         // intent can arrive a beat before Flutter hears it is resumed.
         if (voice) await _untilResumed();
-        if (mounted) await _compose(ComposeRequest(text: text, voice: voice));
+        if (!mounted) return;
+        if (!voice && text.isEmpty) {
+          final revealed = await _showChat();
+          if (!mounted || !revealed) return;
+          final agent = await showAgentLaunchSheet(context);
+          if (mounted && agent != null && isDshAgentId(agent)) {
+            ref.read(composeInboxProvider.notifier).push(const ComposeRequest());
+          }
+          return;
+        }
+        await _compose(ComposeRequest(text: text, voice: voice));
       case ScreenshotEntry(:final path):
         final draft = ref.read(draftStoreProvider).drafts['new'];
         // Reuse share intake's validation and cache cleanup; unlike an opened
@@ -168,7 +182,7 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
         // Always select the host: it also stops a pending restore of the last
         // one from switching away on a cold start (as notification taps do).
         ref.read(activeHostProvider.notifier).select(host);
-        ref.read(currentSessionProvider.notifier).select(sessionId);
+        ref.read(agentWorkbenchProvider.notifier).showNative(sessionId);
     }
   }
 
@@ -206,6 +220,7 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
     // Siri dictation needs the visible composer. Keeping an edit page open
     // cancels this voice request; text and files may still wait in its draft.
     if (!revealed && request.voice && ref.read(operatingSystemProvider) == 'ios') return;
+    ref.read(agentWorkbenchProvider.notifier).showNative(null);
     ref.read(composeInboxProvider.notifier).push(request);
   }
 

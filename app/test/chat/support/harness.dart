@@ -294,6 +294,14 @@ class FakeSessions extends SessionsController {
   Future<List<SessionSummary>> build() async => listed;
 
   @override
+  Future<String> createForConnection(
+    HostConnection conn, {
+    required bool Function() isCurrent,
+    bool autoApprove = true,
+    ({String? workspaceId, String? cwd})? draftWorkspace,
+  }) => create(autoApprove: autoApprove);
+
+  @override
   Future<String> create({bool autoApprove = true}) async {
     creates++;
     return created;

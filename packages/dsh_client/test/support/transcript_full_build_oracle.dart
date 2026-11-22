@@ -30,6 +30,7 @@ final class UserChatItem extends ChatItem {
     required this.files,
     this.requestId,
     this.sourceKind = 'user',
+    this.sourceRaw,
   });
 
   final int seq;
@@ -41,9 +42,19 @@ final class UserChatItem extends ChatItem {
   /// Matches the `requestId` returned by `DshClient.prompt` (optimistic echo).
   final String? requestId;
   final String sourceKind;
+  final JsonMap? sourceRaw;
+
+  bool get isAgentResultNotice => _resultNotice(sourceKind, sourceRaw);
 
   @override
   String get key => 'u$seq';
+}
+
+bool _resultNotice(String kind, JsonMap? metadata) {
+  if (kind == 'dsh-go-collaboration') return true;
+  if (kind != 'subagent-settled' || metadata?['form'] != 'notice') return false;
+  final sender = metadata?['senderSessionId'];
+  return sender is String && sender.trim().isNotEmpty;
 }
 
 /// Assistant text + reasoning of one step (tool calls follow as [ToolChatItem]s).
@@ -397,7 +408,11 @@ class ChatTranscript {
     for (final event in _log.values) {
       switch (event) {
         case UserMessageEvent(:final message):
-          if (!event.isHumanPrompt && !showSyntheticUserMessages) break;
+          if (!event.isHumanPrompt &&
+              !showSyntheticUserMessages &&
+              !_resultNotice(message.source.kind, message.source.raw)) {
+            break;
+          }
           items.add(
             UserChatItem(
               seq: event.seq,
@@ -407,6 +422,7 @@ class ChatTranscript {
               files: message.parts.whereType<FilePart>().map((p) => p.attachment).toList(),
               requestId: event.requestId,
               sourceKind: message.source.kind,
+              sourceRaw: message.source.raw,
             ),
           );
         case AssistantMessageEvent(:final message):

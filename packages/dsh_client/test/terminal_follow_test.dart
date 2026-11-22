@@ -222,6 +222,30 @@ void main() {
     expect(errors, isEmpty);
     expect(attachment.writable, isTrue);
   });
+
+  test('writeAcknowledged waits for remote terminal/write RPC and keeps Enter separate', () async {
+    final client = await connect();
+    final (attachment, _, _) = await attach(client);
+    final gate = Completer<void>();
+    var held = false;
+    host.beforeRpc = (endpoint, args) async {
+      if (endpoint != 'terminal/write' || held) return;
+      held = true;
+      await gate.future;
+    };
+    var bodyDone = false;
+    final bodyAck = attachment.writeAcknowledged('long codex body').then((ok) {
+      bodyDone = true;
+      return ok;
+    });
+    await _until(() => held);
+    await pumpEventQueue();
+    expect(bodyDone, isFalse);
+    gate.complete();
+    expect(await bodyAck, isTrue);
+    expect(await attachment.writeAcknowledged('\r'), isTrue);
+    expect(writes.map((w) => w['data']), ['long codex body', '\r']);
+  });
 }
 
 /// The local carrier as the ds-harness-remote tunnel looks: no uplink items,

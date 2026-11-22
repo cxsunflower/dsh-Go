@@ -5,6 +5,7 @@
 
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/l10n/l10n.dart';
+import 'package:dsh_app/state/agent_conversations_state.dart';
 import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
@@ -12,6 +13,7 @@ import 'package:dsh_app/state/features_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/ui/common/app_sheet.dart';
+import 'package:dsh_app/ui/common/list_page_row.dart';
 import 'package:dsh_app/ui/remote/remote_screen.dart';
 import 'package:dsh_app/ui/settings/search/settings_search_page.dart';
 import 'package:dsh_app/ui/settings/settings_screen.dart';
@@ -241,6 +243,28 @@ void main() {
   });
 
   group('全部功能', () {
+    for (final page in [const AllFeaturesPage(), const SettingsScreen(), const SettingsSearchPage()]) {
+      testWidgets('${page.runtimeType} permissions only target a visible DSH conversation', (tester) async {
+        await _pump(tester, page);
+        final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+        container.read(agentWorkbenchProvider.notifier).newDraft(const AgentConversationAgent(id: 'codex'));
+        await pumpFrames(tester);
+        expect(container.read(currentSessionProvider), 's1');
+        if (page is SettingsSearchPage) {
+          await tester.enterText(find.byType(TextField), '权限');
+          await pumpFrames(tester);
+        }
+        final permissions = page is SettingsSearchPage
+            ? find.descendant(of: find.byType(ListPageRow), matching: find.text('权限'))
+            : find.text('权限');
+        if (page is! SettingsSearchPage) await _reveal(tester, permissions);
+        await tester.tap(permissions.first);
+        await pumpFrames(tester, 6);
+        expect(tester.widget<PermissionPage>(find.byType(PermissionPage)).sessionId, isNull);
+        expect(find.text('当前对话'), findsNothing);
+      });
+    }
+
     testWidgets('native items push their page; web items deep-link', (tester) async {
       final opened = <DshWebTarget>[];
       await _pump(

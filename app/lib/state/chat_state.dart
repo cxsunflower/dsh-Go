@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:dsh_client/dsh_client.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../diagnostics/app_error_log.dart';
@@ -94,6 +95,7 @@ class PendingPrompt {
     this.resendable = true,
     this.sourceKind = 'user',
     this.sourceForm,
+    this.sourceRaw,
     this.failureSeq,
   });
 
@@ -120,6 +122,7 @@ class PendingPrompt {
   /// retain their existing pending behavior.
   final String sourceKind;
   final String? sourceForm;
+  final Map<String, Object?>? sourceRaw;
 
   /// A claimed submission ended without an echo or a restored inbox item.
   /// Keep its local bytes editable on older Hosts instead of losing them.
@@ -127,13 +130,14 @@ class PendingPrompt {
   bool get failed => failureSeq != null;
 
   bool get isBackgroundTask => sourceKind == 'tool-jobs';
+  bool get isAgentResultNotice => MessageSource.isAgentResultNotice(sourceKind, sourceRaw);
 
   /// Context DSH put in the inbox for the model ([engineNoteSources]), not
   /// the person's words: it never shows in the chat and is never moved.
-  bool get isEngineNote => engineNoteSources.contains(sourceKind);
+  bool get isEngineNote => engineNoteSources.contains(sourceKind) && !isAgentResultNotice;
 
   /// Written by DSH, not the person: nothing may send, steer or withdraw it.
-  bool get isAutomatic => isBackgroundTask || isEngineNote;
+  bool get isAutomatic => isBackgroundTask || isEngineNote || isAgentResultNotice;
 
   /// Waiting for the running turn to end.
   bool get queued => slot == InboxSlot.nextTurn || (slot == null && mode == SendMode.queue);
@@ -149,6 +153,7 @@ class PendingPrompt {
     resendable: resendable,
     sourceKind: sourceKind,
     sourceForm: sourceForm,
+    sourceRaw: sourceRaw,
     failureSeq: failureSeq,
   );
 
@@ -161,6 +166,7 @@ class PendingPrompt {
     resendable: resendable,
     sourceKind: sourceKind,
     sourceForm: sourceForm,
+    sourceRaw: sourceRaw,
     failureSeq: seq,
   );
 
@@ -179,11 +185,23 @@ class PendingPrompt {
       other.resendable == resendable &&
       other.sourceKind == sourceKind &&
       other.sourceForm == sourceForm &&
+      mapEquals(other.sourceRaw, sourceRaw) &&
       other.failureSeq == failureSeq;
 
   @override
-  int get hashCode =>
-      Object.hash(requestId, text, time, mode, inboxId, slot, resendable, sourceKind, sourceForm, failureSeq);
+  int get hashCode => Object.hash(
+    requestId,
+    text,
+    time,
+    mode,
+    inboxId,
+    slot,
+    resendable,
+    sourceKind,
+    sourceForm,
+    Object.hashAllUnordered(sourceRaw?.entries.map((entry) => Object.hash(entry.key, entry.value)) ?? const []),
+    failureSeq,
+  );
 
   static bool _sameAttachments(List<DraftAttachment> a, List<DraftAttachment> b) {
     if (identical(a, b)) return true;
@@ -204,6 +222,7 @@ class PendingPrompt {
     slot: slot,
     resendable: resendable,
     sourceKind: source?.kind ?? sourceKind,
+    sourceRaw: source == null ? sourceRaw : _noticeSource(source),
     sourceForm: source == null
         ? sourceForm
         : switch (source.raw['form']) {
@@ -211,6 +230,9 @@ class PendingPrompt {
             _ => null,
           },
   );
+
+  static Map<String, Object?>? _noticeSource(MessageSource source) =>
+      MessageSource.isAgentResultNotice(source.kind, source.raw) ? source.raw : null;
 }
 
 /// One slash command run in this session: the durable `command/run` +
@@ -1267,6 +1289,7 @@ class ChatController extends Notifier<ChatState> {
             // Attachments sent elsewhere have no bytes here to send again.
             resendable: q.message.source.isHuman && q.message.parts.every((p) => p is TextPart),
             sourceKind: q.message.source.kind,
+            sourceRaw: PendingPrompt._noticeSource(q.message.source),
             sourceForm: switch (q.message.source.raw['form']) {
               final String form => form,
               _ => null,
@@ -1759,6 +1782,7 @@ class ChatController extends Notifier<ChatState> {
           mode: prompt.mode,
           sourceKind: prompt.sourceKind,
           sourceForm: prompt.sourceForm,
+          sourceRaw: prompt.sourceRaw,
         ),
       ]);
       // The selected queue card can outlive its echo arriving from the Host.

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/agents_state.dart';
+import 'package:dsh_app/state/collaboration_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/models_state.dart';
 import 'package:dsh_app/state/plugins_state.dart';
@@ -100,6 +101,7 @@ Future<ProviderContainer> _open(WidgetTester tester, _Client client) async {
         hostSessionsProvider.overrideWithValue(sampleAgentSessions(withTeam: true)),
         teamProvider.overrideWith2((leadId) => FakeTeam(leadId, sampleTeam())),
         installedPluginsProvider.overrideWith(() => FakeInstalled(const [])),
+        collaborationBackendProvider.overrideWithValue(const LegacyCollaborationBackend()),
       ],
     ),
   );

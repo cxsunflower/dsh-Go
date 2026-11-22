@@ -162,6 +162,46 @@ Map<String, Object?> snapshot(List<Map<String, Object?>> frames, {int cursor = 1
 };
 
 void main() {
+  test('result notices are retained across live events, history and resync', () {
+    Map<String, Object?> notice(int seq, Map<String, Object?> source, String text) => ev(seq, 'user/message', {
+      'id': 'notice-$seq',
+      'role': 'user',
+      'source': source,
+      'content': [
+        {'type': 'text', 'text': text},
+      ],
+    });
+
+    final native = notice(1, {
+      'kind': 'subagent-settled',
+      'form': 'notice',
+      'senderSessionId': 'child-session',
+      'summary': 'Native report',
+    }, 'Native report content');
+    final external = notice(2, {
+      'kind': 'dsh-go-collaboration',
+      'leadId': 's',
+      'taskId': 'external-task',
+      'summary': 'External report',
+    }, 'External report content');
+    final malformed = notice(3, {
+      'kind': 'subagent-settled',
+      'form': 'notice',
+      'senderSessionId': ' ',
+      'summary': 'No valid sender',
+    }, 'Hidden synthetic message');
+    final diff = Diff();
+    diff.wire(snapshot([external, malformed], cursor: 3));
+    diff.history([native['event']! as Map<String, Object?>], false);
+    diff.wire(snapshot([native, external, malformed], cursor: 3), resync: true);
+
+    final notices = diff.a.items.whereType<UserChatItem>().toList();
+    expect(notices.map((item) => item.text), ['Native report content', 'External report content']);
+    expect(notices.every((item) => item.isAgentResultNotice), isTrue);
+    expect(notices.first.sourceRaw?['senderSessionId'], 'child-session');
+    expect(notices.last.sourceRaw?['taskId'], 'external-task');
+  });
+
   final fixtures =
       Directory('test/fixtures').listSync().whereType<File>().where((f) => f.path.endsWith('.jsonl')).toList()
         ..sort((a, b) => a.path.compareTo(b.path));

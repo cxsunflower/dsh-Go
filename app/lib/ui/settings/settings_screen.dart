@@ -7,6 +7,8 @@ import '../../l10n/l10n.dart';
 import '../../runtime/local_footprint.dart';
 import '../../runtime/runtime_state.dart';
 import '../../state/account_state.dart';
+import '../../state/agent_conversations_state.dart' show agentConversationCatalogProvider, visibleNativeSessionProvider;
+import '../../state/agent_launch_profiles.dart' show agentLaunchProfilesProvider;
 import '../../state/android_features.dart';
 import '../../state/ask_ai.dart' show askAiAvailableProvider;
 import '../../state/balance_state.dart';
@@ -16,13 +18,13 @@ import '../../state/features_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/phone_state.dart';
 import '../../state/plugins_state.dart';
-import '../../state/sessions_state.dart';
 import '../../state/settings_state.dart';
 import '../../state/system_actions_state.dart';
 import '../../state/ui_mode_state.dart';
 import '../../state/update_state.dart';
 import '../account/account_page.dart';
 import '../account/account_widgets.dart';
+import '../agents/agents_settings_page.dart';
 import '../chat/balance_widgets.dart' show formatMoney;
 import '../common/ask_ai.dart';
 import '../common/overview_card.dart';
@@ -108,6 +110,17 @@ class SettingsScreen extends ConsumerWidget {
     final prefs = canEditReplyPrefs(ref)
         ? (replyPrefsSummary(ref) == null ? l10n.commonNotSet : l10n.hubValueSet)
         : null;
+    final customAgentsCount = ref.exists(agentLaunchProfilesProvider)
+        ? (ref.watch(agentLaunchProfilesProvider).value?.length ?? 0)
+        : 0;
+    final availableAgentsCount = ref.exists(agentConversationCatalogProvider)
+        ? (ref.watch(agentConversationCatalogProvider).value?.where((a) => a.chat || a.cli).length ?? 0)
+        : 0;
+    final agentsSummary = customAgentsCount > 0
+        ? l10n.agentSettingsSummaryCustom(customAgentsCount)
+        : availableAgentsCount > 0
+        ? l10n.agentSettingsSummaryAvailable(availableAgentsCount)
+        : null;
     // 能力.
     final phone = android || ios ? ref.watch(phoneProvider) : null;
     final phoneValue = phone == null || !phone.loaded || !phone.status.ready
@@ -158,7 +171,7 @@ class SettingsScreen extends ConsumerWidget {
               tint: SettingsHues.ai,
               spot: SettingsIndex.entry(SettingsPageId.permission),
               value: text(permission?.$1, color: permission?.$2 == true ? colors.warning : null),
-              onTap: () => _push(context, PermissionPage(sessionId: ref.read(currentSessionProvider))),
+              onTap: () => _push(context, PermissionPage(sessionId: ref.read(visibleNativeSessionProvider))),
             ),
             SettingsTile(
               icon: AppIcons.profile,
@@ -166,6 +179,13 @@ class SettingsScreen extends ConsumerWidget {
               spot: SettingsIndex.entry(SettingsPageId.personalization),
               value: text(prefs),
               onTap: () => _push(context, const PersonalizationPage()),
+            ),
+            SettingsTile(
+              icon: AppIcons.bot,
+              tint: SettingsHues.ai,
+              spot: SettingsIndex.entry(SettingsPageId.agents),
+              value: text(agentsSummary),
+              onTap: () => _push(context, const AgentsSettingsPage()),
             ),
           ],
         ),

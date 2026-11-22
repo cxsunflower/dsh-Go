@@ -1628,6 +1628,776 @@ class L10nZh extends L10n {
   String get activityToolListSeparator => '、';
 
   @override
+  String get agentConvSurfaceChat => '对话';
+
+  @override
+  String get agentConvSurfaceCli => 'CLI';
+
+  @override
+  String get agentConvStatusDraft => '新建';
+
+  @override
+  String get agentConvStatusIdle => '空闲';
+
+  @override
+  String get agentConvStatusStopped => '已停止';
+
+  @override
+  String get agentConvStatusHistoric => '历史记录';
+
+  @override
+  String agentConvDraftReadyTitle(String agent) {
+    return '准备开始 $agent 对话';
+  }
+
+  @override
+  String get agentConvDraftReadyHint => '发送首条消息即可启动真实会话，或直接切换到 CLI 进入交互终端。';
+
+  @override
+  String get agentConvDraftModelLabel => '模型';
+
+  @override
+  String get agentConvSelectModel => '选择模型';
+
+  @override
+  String get agentConvModelDefault => '默认模型';
+
+  @override
+  String agentConvStartingSession(String agent) {
+    return '正在启动 $agent…';
+  }
+
+  @override
+  String agentConvStartingCli(String agent) {
+    return '正在启动 $agent CLI…';
+  }
+
+  @override
+  String get agentConvResumingSession => '正在恢复会话…';
+
+  @override
+  String get agentConvResumeAction => '恢复会话';
+
+  @override
+  String get agentConvResumeInCli => '恢复并打开 CLI';
+
+  @override
+  String get agentConvHistoricReadOnlyHint => '这是历史会话记录，点击恢复以继续交互。';
+
+  @override
+  String get agentConvHistoricNoResumeHint => '这是只读历史会话，当前无法恢复。';
+
+  @override
+  String get agentConvHistoricCliHint => '当前历史会话尚未启动实时终端，点击下方恢复会话以连接 CLI。';
+
+  @override
+  String get agentConvNoMessagesYet => '还没有对话记录，可发送消息或切换到 CLI 查看实时输出。';
+
+  @override
+  String get agentConvRefreshTranscript => '刷新记录';
+
+  @override
+  String get agentConvOpenDrawer => '打开列表';
+
+  @override
+  String get agentConvErrorCliMissingTitle => '未找到 CLI 或不可用';
+
+  @override
+  String get agentConvErrorLoginRequiredTitle => '需要登录认证';
+
+  @override
+  String get agentConvErrorRateLimitTitle => '已达使用限额';
+
+  @override
+  String get agentConvErrorStartFailedTitle => '没能启动会话';
+
+  @override
+  String get agentConvErrorResumeFailedTitle => '没能恢复会话';
+
+  @override
+  String get agentConvComposerDraftClaudeHint => '向 Claude Code 发送消息…';
+
+  @override
+  String get agentConvComposerDraftCodexHint => '向 Codex 发送消息…';
+
+  @override
+  String get agentConvComposerDraftAntigravityHint => '向 Antigravity 发送消息…';
+
+  @override
+  String agentConvComposerDraftGenericHint(String agent) {
+    return '向 $agent 发送消息…';
+  }
+
+  @override
+  String get agentConvTranscriptStream => '输出';
+
+  @override
+  String get agentConvTranscriptError => '错误';
+
+  @override
+  String get agentConvStartNewConversation => '开启新对话';
+
+  @override
+  String get agentLaunchSheetTitle => '选择智能体';
+
+  @override
+  String get agentLaunchAgentsSection => '智能体';
+
+  @override
+  String get agentLaunchSurfaceChat => '对话';
+
+  @override
+  String get agentLaunchSurfaceCli => 'CLI';
+
+  @override
+  String get agentLaunchCliOnly => '仅限 CLI';
+
+  @override
+  String get agentLaunchChatOnly => '仅限对话';
+
+  @override
+  String get agentLaunchModelSection => '模型';
+
+  @override
+  String get agentLaunchModelHostDefault => '主机默认';
+
+  @override
+  String agentLaunchModelConfigured(String model) {
+    return '主机默认：$model';
+  }
+
+  @override
+  String get agentLaunchStartAction => '开始对话';
+
+  @override
+  String agentLaunchStartWithAgent(String agent) {
+    return '使用 $agent 开始';
+  }
+
+  @override
+  String get agentLaunchLoading => '正在读取可用智能体…';
+
+  @override
+  String get agentLaunchLoadFailed => '没能读取可用智能体';
+
+  @override
+  String get agentLaunchNoAgents => '当前主机没有可用的外部智能体';
+
+  @override
+  String get agentLaunchUseNativeDsh => '继续使用原生 DSH 新对话';
+
+  @override
+  String get agentLaunchDshPresetsHint => 'DSH 原生预设与权限可在新对话页继续调整';
+
+  @override
+  String get agentLaunchHomePickerLabel => '切换智能体';
+
+  @override
+  String get agentLaunchHomePickerMore => '更多';
+
+  @override
+  String get agentLaunchWorkspaceDefault => '主机默认目录';
+
+  @override
+  String get agentSettingsTitle => '智能体';
+
+  @override
+  String get agentSettingsManageAction => '管理或添加智能体';
+
+  @override
+  String get agentSettingsRecheck => '重新检测';
+
+  @override
+  String get agentSettingsAddCustom => '添加自定义智能体';
+
+  @override
+  String get agentSettingsCustomSection => '自定义智能体';
+
+  @override
+  String get agentSettingsAvailableSection => '当前主机可用';
+
+  @override
+  String get agentSettingsUnavailableSection => '需要配置 CLI';
+
+  @override
+  String get agentSettingsRelatedSection => '模型与主机';
+
+  @override
+  String agentSettingsHostScopeNote(String host) {
+    return '此设备会记住你为「$host」添加的智能体。';
+  }
+
+  @override
+  String get agentSettingsHostIdentityRequired => '连接并确认当前主机后，才能添加、编辑或删除自定义智能体。';
+
+  @override
+  String agentSettingsSummaryAvailable(int count) {
+    return '$count 个可用';
+  }
+
+  @override
+  String agentSettingsSummaryCustom(int count) {
+    return '$count 个自定义';
+  }
+
+  @override
+  String get agentSettingsProfilesReadFailed => '没能读取自定义智能体';
+
+  @override
+  String get agentSettingsCatalogChecking => '正在检测当前主机上的智能体…';
+
+  @override
+  String get agentSettingsCatalogFailed => '没能检测当前主机上的外部智能体';
+
+  @override
+  String get agentSettingsLegacyHostNote => '当前主机支持 DSH 助手。要使用外部 CLI，请切换到支持多智能体的主机。';
+
+  @override
+  String get agentSettingsEmptyCustomHint => '为常用模型和预设取个名字，下次可直接开始对话。';
+
+  @override
+  String get agentSettingsDshSubtitle => '内置 DSH 引擎 · 使用原生模型与预设';
+
+  @override
+  String agentSettingsDshModelSummary(String model) {
+    return '默认：$model';
+  }
+
+  @override
+  String agentSettingsDetectedReady(String host) {
+    return '已在「$host」检测到';
+  }
+
+  @override
+  String get agentSettingsPendingBadge => '待配置';
+
+  @override
+  String get agentSettingsSetupBadge => '去配置';
+
+  @override
+  String agentSettingsNotDetectedSubtitle(String host) {
+    return '「$host」尚未检测到此 CLI';
+  }
+
+  @override
+  String agentSettingsPendingProfileSubtitle(String agent, String host) {
+    return '$agent · 等待「$host」检测到 CLI';
+  }
+
+  @override
+  String agentSettingsModelMissingSubtitle(String agent, String model) {
+    return '$agent · 当前主机未提供模型「$model」';
+  }
+
+  @override
+  String get agentSettingsSurfaceBoth => '对话 · CLI';
+
+  @override
+  String get agentSettingsManageModels => '模型渠道';
+
+  @override
+  String get agentSettingsManageModelsHint => '配置内置 DeepSeek 或自定义 API 模型';
+
+  @override
+  String get agentSettingsManagePresets => 'Agent 预设';
+
+  @override
+  String get agentSettingsConnectRemote => '连接远程主机';
+
+  @override
+  String get agentSettingsConnectRemoteHint => '使用电脑或服务器上已安装的外部 CLI';
+
+  @override
+  String agentSettingsCreateForAgent(String agent) {
+    return '为 $agent 创建命名配置';
+  }
+
+  @override
+  String get agentSettingsCreateDshAssistant => '创建 DSH 模型助手';
+
+  @override
+  String get agentSettingsCreateDshAssistantHint => '使用当前主机的模型，可指定角色预设';
+
+  @override
+  String get agentProfileAddTitle => '添加智能体';
+
+  @override
+  String get agentProfileEditTitle => '编辑智能体';
+
+  @override
+  String get agentProfileBasicSection => '基本信息';
+
+  @override
+  String get agentProfileNameLabel => '名称';
+
+  @override
+  String get agentProfileNameHint => '例如，代码审查';
+
+  @override
+  String get agentProfileNameRequired => '请填写名称';
+
+  @override
+  String get agentProfileEngineSection => '运行方式';
+
+  @override
+  String get agentProfileEngineDshHint => '原生 DSH 引擎 · 当前主机可直接启动';
+
+  @override
+  String get agentProfileEngineDetectedHint => '当前主机已检测到此 CLI';
+
+  @override
+  String get agentProfileEnginePendingHint => '暂未检测到此 CLI · 可先保存为待配置状态';
+
+  @override
+  String get agentProfileEngineUnavailableHint => '当前主机暂未检测到此智能体';
+
+  @override
+  String get agentProfileDshConfigSection => '原生 DSH 配置';
+
+  @override
+  String get agentProfileExternalConfigSection => 'CLI 配置';
+
+  @override
+  String get agentProfileModelLabel => '模型';
+
+  @override
+  String get agentProfileModelHostDefault => '跟随主机默认';
+
+  @override
+  String get agentProfileModelUseDefault => '恢复默认';
+
+  @override
+  String agentProfileModelNotInCatalog(String model) {
+    return '已保存的模型「$model」不在当前模型列表中';
+  }
+
+  @override
+  String agentProfileExternalNoModels(String agent) {
+    return '$agent 将使用主机默认模型。';
+  }
+
+  @override
+  String agentProfileExternalPendingTitle(String agent, String host) {
+    return '暂未在「$host」检测到 $agent';
+  }
+
+  @override
+  String get agentProfileExternalPendingBody => '可以先保存。主机检测到这个 CLI 后，就能从「新对话」启动它。';
+
+  @override
+  String get agentProfileExternalPendingSetupAction => '查看配置或重新检测';
+
+  @override
+  String get agentProfilePresetLabel => 'Agent 预设';
+
+  @override
+  String get agentProfilePresetHostDefault => '跟随主机默认';
+
+  @override
+  String get agentProfilePresetUnavailable => '当前无法读取主机预设';
+
+  @override
+  String agentProfileDeleteTitle(String name) {
+    return '删除「$name」？';
+  }
+
+  @override
+  String agentProfileDeleteBody(String host) {
+    return '将移除此设备上为「$host」保存的配置。已有对话仍可从历史中打开。';
+  }
+
+  @override
+  String get agentProfileDeleteAction => '删除智能体';
+
+  @override
+  String agentProfileSaved(String name) {
+    return '已保存「$name」';
+  }
+
+  @override
+  String agentProfileDeleted(String name) {
+    return '已删除「$name」';
+  }
+
+  @override
+  String agentProfileSaveFailed(String error) {
+    return '没能保存智能体：$error';
+  }
+
+  @override
+  String agentProfileDeleteFailed(String error) {
+    return '没能删除智能体：$error';
+  }
+
+  @override
+  String agentSetupTitle(String agent) {
+    return '配置 $agent';
+  }
+
+  @override
+  String agentSetupDetectedTitle(String agent, String host) {
+    return '$agent 已在「$host」就绪';
+  }
+
+  @override
+  String agentSetupDetectedBody(String agent) {
+    return '当前主机已检测到 $agent，现在可以直接发起对话。';
+  }
+
+  @override
+  String agentSetupUnavailableLocalBody(String agent, String binary) {
+    return '本机运行环境找不到 $agent 的命令 $binary。如果电脑上已安装，可以连接那台电脑；也可以查看官方安装说明。';
+  }
+
+  @override
+  String agentSetupUnavailableRemoteBody(String agent, String binary, String host) {
+    return '请在「$host」上按官方说明配置 $agent。在主机终端能运行 $binary 后，点「重新检测」。';
+  }
+
+  @override
+  String agentSetupLegacyHostBody(String host) {
+    return '「$host」支持 DSH 助手。要使用外部 CLI，请切换到支持多智能体的主机。';
+  }
+
+  @override
+  String get agentSetupRecheckAction => '重新检测';
+
+  @override
+  String agentSetupChecking(String host) {
+    return '正在检测「$host」…';
+  }
+
+  @override
+  String agentSetupOfficialDocs(String agent) {
+    return '查看 $agent 官方 CLI 文档';
+  }
+
+  @override
+  String agentSetupSavePending(String agent) {
+    return '保存 $agent 启动配置';
+  }
+
+  @override
+  String agentSetupEditPending(String name) {
+    return '编辑「$name」';
+  }
+
+  @override
+  String get agentLaunchCustomSection => '自定义智能体';
+
+  @override
+  String get agentLaunchNeedsSetupSection => '其他 CLI（需配置）';
+
+  @override
+  String get agentLaunchManageAgents => '管理智能体';
+
+  @override
+  String agentLaunchProfileUnavailableNotice(String name) {
+    return '「$name」当前在此主机上不可用。请重新检测可用性或调整配置。';
+  }
+
+  @override
+  String agentLaunchProfileCliPending(String agent) {
+    return '$agent · 未检测到 CLI';
+  }
+
+  @override
+  String agentLaunchProfileModelMissing(String agent) {
+    return '$agent · 模型不可用';
+  }
+
+  @override
+  String get agentLaunchDshOnlyHint => '当前可使用 DSH。要使用其他智能体，请在下方选择并配置。';
+
+  @override
+  String get agentLaunchLegacyHint => '当前主机支持原生 DSH 对话。你可以使用 DSH 自定义助手，或连接支持外部 CLI 的主机。';
+
+  @override
+  String get agentSettingsHeaderSubtitle => '管理智能体、默认项与命令';
+
+  @override
+  String get agentSettingsOpenModeSection => '智能体打开方式';
+
+  @override
+  String get agentSettingsOpenModeHint => '此主机上智能体的默认打开方式。';
+
+  @override
+  String get agentSettingsOpenModeChatTitle => '聊天';
+
+  @override
+  String get agentSettingsOpenModeChatBody => '富文本消息、可视化内容和图片。';
+
+  @override
+  String get agentSettingsOpenModeCliTitle => '终端';
+
+  @override
+  String get agentSettingsOpenModeCliBody => '每个智能体自己的 CLI。';
+
+  @override
+  String get agentSettingsOpenModePerAgent => '按智能体选择';
+
+  @override
+  String get agentSettingsNewAgentsSection => '新智能体';
+
+  @override
+  String get agentSettingsNewAgentsHint => '所选主机上新智能体的默认设置';
+
+  @override
+  String get agentSettingsPermissionLabel => '权限';
+
+  @override
+  String get agentSettingsPermissionHint => '每个智能体无需询问即可执行的操作。外部 CLI 权限在下方单独配置。';
+
+  @override
+  String get agentSettingsPermissionUnavailable => '连接主机后可调整默认权限';
+
+  @override
+  String get agentSettingsPermissionFullSettings => '全部权限设置';
+
+  @override
+  String get agentSettingsInstalledSection => '已安装';
+
+  @override
+  String agentSettingsDetectedBadge(int count) {
+    return '$count 已检测';
+  }
+
+  @override
+  String get agentSettingsDefaultBadge => '默认';
+
+  @override
+  String get agentSettingsSetDefault => '设为默认智能体';
+
+  @override
+  String get agentSettingsAlreadyDefault => '当前默认智能体';
+
+  @override
+  String get agentSettingsCommandConfig => '命令与配置';
+
+  @override
+  String get agentSettingsCommandPreviewLabel => '命令预览';
+
+  @override
+  String get agentSettingsCommandHostManagedNote => '外部 CLI 启动命令由主机配置（DSH_GO_AGENT_PROFILES）与任务模式共同决定，移动端不直接注入任意参数。';
+
+  @override
+  String get agentSettingsPerAgentSurfaceLabel => '打开方式';
+
+  @override
+  String agentSettingsFollowGlobalDefault(String mode) {
+    return '跟随默认（$mode）';
+  }
+
+  @override
+  String get agentSettingsPerAgentCollabModeLabel => '协作任务默认权限';
+
+  @override
+  String get agentSettingsPerAgentCollabWrite => '允许写入工作树';
+
+  @override
+  String get agentSettingsPerAgentCollabReadOnly => '只读 / 规划模式';
+
+  @override
+  String agentSettingsEnableToggleSemantics(String agent) {
+    return '启用 $agent';
+  }
+
+  @override
+  String get agentSettingsDisabledStatus => '已停用（历史记录仍可恢复）';
+
+  @override
+  String get agentSettingsKeepOneEnabledNotice => '至少需要保留一个已启用的智能体。';
+
+  @override
+  String get agentSettingsMoreActions => '更多操作';
+
+  @override
+  String get agentSettingsBuiltInBadge => '内置';
+
+  @override
+  String get agentSettingsDisabledBadge => '已停用';
+
+  @override
+  String agentSettingsDisabledProfileSubtitle(String agent, String host) {
+    return '$agent · 已在「$host」停用';
+  }
+
+  @override
+  String agentLaunchProfileDisabled(String agent) {
+    return '$agent · 已停用';
+  }
+
+  @override
+  String agentSetupDisabledBody(String agent, String host) {
+    return '「$host」已检测到 $agent，但当前处于停用状态。请在智能体设置中启用后再发起新对话。';
+  }
+
+  @override
+  String get agentSettingsSaveFailed => '没能保存智能体设置，已恢复之前的设置。';
+
+  @override
+  String get agentSettingsPermissionPlan => '规划模式';
+
+  @override
+  String get agentSettingsPermissionAcceptEdits => '自动接受编辑';
+
+  @override
+  String get agentSidebarTabOpen => '进行中';
+
+  @override
+  String get agentSidebarTabHistory => '历史';
+
+  @override
+  String get agentSidebarOpenSection => '智能体对话';
+
+  @override
+  String agentSidebarChildTasksCount(int count) {
+    return '$count 项子任务';
+  }
+
+  @override
+  String get agentSidebarDraftBadge => '草稿';
+
+  @override
+  String get agentSidebarStatusRunning => '运行中';
+
+  @override
+  String get agentSidebarStatusWaiting => '等待中';
+
+  @override
+  String get agentSidebarStatusIdle => '空闲';
+
+  @override
+  String get agentSidebarStatusCompleted => '已完成';
+
+  @override
+  String get agentSidebarStatusFailed => '失败';
+
+  @override
+  String get agentSidebarStatusStopped => '已停止';
+
+  @override
+  String get agentSidebarSurfaceChat => '对话';
+
+  @override
+  String get agentSidebarSurfaceCli => '终端';
+
+  @override
+  String get agentSidebarUntitled => '未命名对话';
+
+  @override
+  String get agentSidebarUnread => '未读';
+
+  @override
+  String get agentSidebarAllAgents => '全部';
+
+  @override
+  String get agentSidebarScopeWorkspace => '当前工作区';
+
+  @override
+  String get agentSidebarScopeAll => '全部工作区';
+
+  @override
+  String get agentSidebarHistorySearchHint => '搜索历史对话…';
+
+  @override
+  String get agentSidebarHistoryEmpty => '暂无历史对话';
+
+  @override
+  String get agentSidebarHistoryEmptyFiltered => '没有匹配的历史对话';
+
+  @override
+  String get agentSidebarHistoryLoadFailed => '没能加载历史对话';
+
+  @override
+  String get agentSidebarHistoryLoadMore => '加载更多';
+
+  @override
+  String get agentSidebarHistoryLoadingMore => '正在加载…';
+
+  @override
+  String get agentSidebarHistoryPreview => '预览消息';
+
+  @override
+  String get agentSidebarHistoryHidePreview => '收起预览';
+
+  @override
+  String get agentSidebarHistoryPreviewEmpty => '暂无可预览消息';
+
+  @override
+  String get agentSidebarHistoryPreviewFailed => '没能读取预览';
+
+  @override
+  String get agentSidebarHistoryResume => '恢复';
+
+  @override
+  String get agentSidebarHistoryOpen => '打开';
+
+  @override
+  String get agentSidebarHistoryResuming => '正在恢复…';
+
+  @override
+  String agentSidebarHistoryResumeFailed(String error) {
+    return '没能恢复会话：$error';
+  }
+
+  @override
+  String agentSidebarHistoryNativeId(String id) {
+    return '原生 ID $id';
+  }
+
+  @override
+  String get agentSidebarHistoryUnknownDir => '其他目录';
+
+  @override
+  String get agentSidebarCloseTabOnly => '关闭标签页';
+
+  @override
+  String get agentSidebarCloseTabNotice => '仅关闭标签页，不会停止后台进程或删除历史记录';
+
+  @override
+  String agentSidebarTabsSheetTitle(int count) {
+    return '打开的标签页 ($count)';
+  }
+
+  @override
+  String agentSidebarTabsCountSemantics(int count) {
+    return '$count 个打开的标签页';
+  }
+
+  @override
+  String get agentSidebarTabsNewTooltip => '新建标签页';
+
+  @override
+  String agentSidebarTabsCloseTooltip(String title) {
+    return '关闭「$title」标签页';
+  }
+
+  @override
+  String get agentSidebarTabsEmpty => '暂无打开的标签页';
+
+  @override
+  String get agentSidebarTabsCurrent => '当前';
+
+  @override
+  String get agentSidebarTabsSwipeHint => '左右滑动可切换标签页';
+
+  @override
+  String get agentSidebarSwitchToChat => '切到对话视图';
+
+  @override
+  String get agentSidebarSwitchToCli => '切到终端视图';
+
+  @override
+  String get agentSidebarPreviewRoleUser => '你';
+
+  @override
+  String get agentSidebarPreviewRoleAssistant => '回复';
+
+  @override
+  String get agentSidebarPreviewRoleTool => '工具';
+
+  @override
   String get androidShellTitle => 'Android Shell';
 
   @override
@@ -4781,6 +5551,377 @@ class L10nZh extends L10n {
   @override
   String chatArtifactSemantics(String name, String description) {
     return '$name，$description';
+  }
+
+  @override
+  String get collabTab => '协作';
+
+  @override
+  String get collabTitle => '多智能体协作';
+
+  @override
+  String get collabSubtitle => '统一调度当前主机可用的协作智能体';
+
+  @override
+  String get collabAgentsAvailable => '可用智能体';
+
+  @override
+  String get collabAllAgents => '全部';
+
+  @override
+  String get collabAgentDsh => 'DSH';
+
+  @override
+  String get collabAgentCodex => 'Codex';
+
+  @override
+  String get collabAgentAntigravity => 'Antigravity';
+
+  @override
+  String get collabAgentClaude => 'Claude Code';
+
+  @override
+  String get collabAgentGeminiCli => 'Gemini CLI';
+
+  @override
+  String get collabAgentOpenCode => 'OpenCode';
+
+  @override
+  String get collabNewTask => '新建任务';
+
+  @override
+  String get collabLeadGoal => '交给 Lead 分解';
+
+  @override
+  String get collabRefresh => '刷新协作板';
+
+  @override
+  String get collabNoTasks => '还没有协作任务';
+
+  @override
+  String get collabNoTasksHint => '直接新建任务指派给可用智能体，或把目标交给 DSH Lead 自动拆解。';
+
+  @override
+  String get collabBoardReadFailed => '没能读取协作板';
+
+  @override
+  String get collabNativeTeamOffHint => '原生智能体团队插件未开启，仍可直接使用混合协作板。';
+
+  @override
+  String get collabStatusPending => '待开始';
+
+  @override
+  String get collabStatusRunning => '运行中';
+
+  @override
+  String get collabStatusCompleted => '已完成';
+
+  @override
+  String get collabStatusFailed => '失败';
+
+  @override
+  String get collabStatusCancelled => '已取消';
+
+  @override
+  String get collabStatusUnknown => '未知';
+
+  @override
+  String get collabWritable => '可写';
+
+  @override
+  String get collabReadOnly => '只读';
+
+  @override
+  String get collabModeCodexReadOnly => '只读模式';
+
+  @override
+  String get collabModeClaudePlan => 'Plan 模式';
+
+  @override
+  String get collabModeAntigravityPlanSandbox => 'Plan · 沙箱';
+
+  @override
+  String get collabWritableWorktree => '允许修改工作区';
+
+  @override
+  String get collabWritableWorktreeHint => '关闭时为只读分析或审查；开启后该任务可在独立工作树写入改动。';
+
+  @override
+  String get collabSourceWorktree => '上游工作树参考';
+
+  @override
+  String get collabSourceWorktreeNone => '不引用上游任务';
+
+  @override
+  String collabSourceWorktreeTag(String taskId) {
+    return '参考 $taskId';
+  }
+
+  @override
+  String get collabTaskTitle => '任务标题';
+
+  @override
+  String get collabTaskTitleHint => '例如：审查登录防抖改动并检查边界情况';
+
+  @override
+  String get collabTaskDescription => '任务说明';
+
+  @override
+  String get collabTaskDescriptionHint => '写清楚目标、约束、验证方式或交接上下文';
+
+  @override
+  String get collabTaskAgent => '执行智能体';
+
+  @override
+  String get collabTaskDependencies => '前置依赖';
+
+  @override
+  String get collabTaskDependenciesNone => '暂无其他任务可设为依赖';
+
+  @override
+  String collabTaskBlockedBy(String deps) {
+    return '等待 $deps';
+  }
+
+  @override
+  String get collabCreateSubmit => '创建并派发';
+
+  @override
+  String get collabCreating => '正在创建…';
+
+  @override
+  String collabCreateFailed(String error) {
+    return '没能创建任务：$error';
+  }
+
+  @override
+  String get collabTitleRequired => '请填写任务标题';
+
+  @override
+  String get collabGoalSheetTitle => '交给 DSH Lead 拆解目标';
+
+  @override
+  String get collabGoalSheetHint => '描述最终目标与验收标准，DSH Lead 会调用团队主机工具自动拆解并派发任务。';
+
+  @override
+  String get collabGoalFieldLabel => '协作目标';
+
+  @override
+  String get collabGoalFieldHint => '例如：实现接口改动、审查 diff 并补齐组件测试';
+
+  @override
+  String get collabGoalPreferredAgents => '优先参与的智能体（可选）';
+
+  @override
+  String get collabGoalSend => '发送给 Lead';
+
+  @override
+  String get collabGoalSending => '正在发送…';
+
+  @override
+  String get collabGoalSent => '已将目标发送给 DSH Lead';
+
+  @override
+  String get collabGoalOpenLead => '前往对话';
+
+  @override
+  String collabGoalFailed(String error) {
+    return '没能发送目标：$error';
+  }
+
+  @override
+  String get collabGoalRequired => '请填写目标内容';
+
+  @override
+  String get collabCompleteTask => '标记完成';
+
+  @override
+  String get collabCancelTask => '取消任务';
+
+  @override
+  String collabCancelTaskConfirm(String title) {
+    return '取消任务「$title」？';
+  }
+
+  @override
+  String get collabCancelTaskConfirmBody => '运行中的任务会被中止，已产生的记录会保留。';
+
+  @override
+  String collabUpdateFailed(String error) {
+    return '操作失败：$error';
+  }
+
+  @override
+  String get collabTaskResult => '结果';
+
+  @override
+  String get collabTaskError => '错误';
+
+  @override
+  String get collabTaskWorktree => '工作目录';
+
+  @override
+  String get collabOpenChildSession => '打开子代理对话';
+
+  @override
+  String get collabOpenWorkspace => '进入工作区';
+
+  @override
+  String get collabTaskDetails => '任务详情';
+
+  @override
+  String get collabNoSessionYet => '子代理会话尚未就绪';
+
+  @override
+  String get collabViewTranscript => '对话记录';
+
+  @override
+  String get collabViewTerminal => '终端';
+
+  @override
+  String get collabTranscriptLoadFailed => '没能读取记录';
+
+  @override
+  String get collabTranscriptTool => '工具';
+
+  @override
+  String get collabTranscriptToolResult => '工具结果';
+
+  @override
+  String get collabTranscriptNotReady => '原生记录尚未生成，可先在实时终端查看输出与交互。';
+
+  @override
+  String get collabOpenLiveTerminal => '打开实时终端';
+
+  @override
+  String get collabRunningTerminalHint => '需要确认提示或查看实时输出时，切换到终端直接操作。';
+
+  @override
+  String get collabComposerClaudeHint => '向 Claude Code 终端发送输入…';
+
+  @override
+  String get collabComposerCodexHint => '向 Codex 终端发送输入…';
+
+  @override
+  String get collabComposerAntigravityHint => '向 Antigravity 终端发送输入…';
+
+  @override
+  String get collabComposerGenericHint => '向任务终端发送输入…';
+
+  @override
+  String get collabComposerReadOnlyHint => '当前为只读状态，接管终端后可继续输入';
+
+  @override
+  String get collabComposerEndedHint => '终端进程已结束';
+
+  @override
+  String get collabComposerUnavailableHint => '该任务尚未关联终端';
+
+  @override
+  String get collabComposerSend => '发送';
+
+  @override
+  String get collabTerminalNoId => '此任务还没有分配共享终端';
+
+  @override
+  String get collabTerminalLive => '实时控制';
+
+  @override
+  String get collabTerminalReadOnlyLock => '只读锁定';
+
+  @override
+  String get collabTerminalUnlockInput => '恢复输入';
+
+  @override
+  String get collabTerminalLockInput => '锁定只读';
+
+  @override
+  String get collabTerminalOtherController => '另一端正在控制输入';
+
+  @override
+  String get collabTerminalTakeControl => '接管输入';
+
+  @override
+  String collabRunningTasksCount(int count) {
+    return '$count 项进行中';
+  }
+
+  @override
+  String get collabIdleSummary => '当前没有运行中的任务';
+
+  @override
+  String get collabStatsAgents => '智能体';
+
+  @override
+  String get collabStatsTasks => '任务';
+
+  @override
+  String get collabStatsDone => '已完成';
+
+  @override
+  String get collabViewModeList => '状态列表';
+
+  @override
+  String get collabViewModeDag => '依赖编排';
+
+  @override
+  String collabDagStageTitle(int stage) {
+    return '阶段 $stage';
+  }
+
+  @override
+  String get collabDagRootStage => '起点任务';
+
+  @override
+  String collabDagDepsReady(int done, int total) {
+    return '依赖已就绪（$done/$total）';
+  }
+
+  @override
+  String collabDagDepsWaiting(int done, int total) {
+    return '等待前置（$done/$total）';
+  }
+
+  @override
+  String collabLeadReportTitle(String agent) {
+    return '$agent 协作回报';
+  }
+
+  @override
+  String get collabLeadReportViewTranscript => '查看智能体记录';
+
+  @override
+  String get collabLeadReportHideTranscript => '收起记录';
+
+  @override
+  String get collabLeadReportOpenWorkspace => '打开智能体页面';
+
+  @override
+  String get collabLeadReportOpenBoard => '打开协作板';
+
+  @override
+  String get collabLeadReportTranscriptEmpty => '该任务暂无可展示的对话记录。';
+
+  @override
+  String get collabLeadReportExpandSummary => '展开完整回报';
+
+  @override
+  String get collabLeadReportCollapseSummary => '收起回报';
+
+  @override
+  String collabHeaderTasksCount(int count) {
+    return '$count 项协作任务';
+  }
+
+  @override
+  String get collabOpenLeadChat => '回到 Lead 对话';
+
+  @override
+  String get collabDetailTranscriptSection => '智能体对话记录';
+
+  @override
+  String collabDetailTranscriptCount(int count) {
+    return '$count 条记录';
   }
 
   @override
@@ -17527,6 +18668,12 @@ class L10nZh extends L10n {
   String get searchKwQuickPanel => '左滑,快捷入口,手势,滑动,目录,自定义目录,快捷,常用入口';
 
   @override
+  String get searchKwAgents => '智能体,代理,AI 智能体,CLI,Claude Code,Codex,Antigravity,自定义智能体,助手,管理智能体';
+
+  @override
+  String get searchKwAddAgent => '添加智能体,新建智能体,自定义智能体,模型助手';
+
+  @override
   String get selfUpdateTransport => '安装路线';
 
   @override
@@ -27650,4 +28797,198 @@ class L10nZh extends L10n {
 
   @override
   String get workspaceRecoveryFailed => '操作未完成，请查看本机引擎状态和日志。已切换的模式可在本页确认。';
+
+  @override
+  String get workspaceCleanupTitle => '清理工作区与工作树';
+
+  @override
+  String get workspaceCleanupSubtitle => '先审查再勾选要移除的项目，所有操作均需显式确认。';
+
+  @override
+  String get workspaceCleanupAction => '清理预览';
+
+  @override
+  String get workspaceCleanupWorktreesSection => '协作任务工作树';
+
+  @override
+  String get workspaceCleanupWorktreesHint => '仅包含主机由协作任务创建的隔离 Git 工作树；移除后会删除对应临时工作树目录。';
+
+  @override
+  String get workspaceCleanupWorktreesUnsupported => '当前主机未提供工作树清理接口。下方仅展示可审查的已登记工作区，不会执行未确认的磁盘删除。';
+
+  @override
+  String get workspaceCleanupWorktreesEmpty => '当前没有待清理的协作工作树。';
+
+  @override
+  String get workspaceCleanupWorktreesLoadFailed => '没能读取主机协作工作树列表';
+
+  @override
+  String get workspaceCleanupSelectCleanFinished => '仅选已完成且干净项';
+
+  @override
+  String get workspaceCleanupClearSelection => '清空选择';
+
+  @override
+  String workspaceCleanupDirtyBadge(int count) {
+    return '$count 项未提交改动';
+  }
+
+  @override
+  String get workspaceCleanupCleanBadge => '干净';
+
+  @override
+  String get workspaceCleanupLockedRunning => '任务运行中，不可移除';
+
+  @override
+  String get workspaceCleanupLockedReview => '正被运行中的审查任务引用';
+
+  @override
+  String get workspaceCleanupLockedDirty => '含未提交改动（已保护保留）';
+
+  @override
+  String get workspaceCleanupRegisteredSection => '已登记工作区（仅取消登记）';
+
+  @override
+  String get workspaceCleanupRegisteredHint => '取消登记只会从工作区列表移除，不会删除主机文件夹或已有对话记录。';
+
+  @override
+  String get workspaceCleanupRegisteredEmpty => '当前主机没有已登记的工作区。';
+
+  @override
+  String get workspaceCleanupSelectUnusedWorkspaces => '选择无对话工作区';
+
+  @override
+  String workspaceCleanupSelectionSummary(int worktrees, int workspaces) {
+    return '已选 $worktrees 个工作树 · $workspaces 个工作区登记';
+  }
+
+  @override
+  String get workspaceCleanupNoneSelected => '请先勾选要清理的项目';
+
+  @override
+  String workspaceCleanupReviewButton(int count) {
+    return '审查并移除（$count）';
+  }
+
+  @override
+  String get workspaceCleanupConfirmTitle => '确认移除所选项目？';
+
+  @override
+  String workspaceCleanupConfirmWorktrees(int count) {
+    return '将由主机移除 $count 个协作任务工作树目录：';
+  }
+
+  @override
+  String workspaceCleanupConfirmWorkspaces(int count) {
+    return '将取消 $count 个工作区登记（主机文件与历史对话保留）：';
+  }
+
+  @override
+  String get workspaceCleanupDirtyAcknowledge => '我已确认丢弃所选工作树中的未提交改动';
+
+  @override
+  String get workspaceCleanupConfirmSubmit => '确认移除';
+
+  @override
+  String get workspaceCleanupRunning => '正在执行主机清理…';
+
+  @override
+  String workspaceCleanupDoneSummary(int removed) {
+    return '主机已确认移除 $removed 项';
+  }
+
+  @override
+  String workspaceCleanupPartialSummary(int removed, int skipped) {
+    return '主机已移除 $removed 项，跳过或失败 $skipped 项';
+  }
+
+  @override
+  String workspaceCleanupFailed(String error) {
+    return '清理失败：$error';
+  }
+
+  @override
+  String get githubWorkTitle => 'GitHub 工作台';
+
+  @override
+  String get githubWorkSubtitle => '通过当前连接主机的仓库与 gh 状态查看议题与 PR';
+
+  @override
+  String get githubWorkWorkspaceLabel => '工作区';
+
+  @override
+  String githubWorkIssuesTab(int count) {
+    return '议题 ($count)';
+  }
+
+  @override
+  String githubWorkPrsTab(int count) {
+    return 'PR ($count)';
+  }
+
+  @override
+  String get githubWorkEmptyIssues => '当前仓库没有开放的议题。';
+
+  @override
+  String get githubWorkEmptyPrs => '当前仓库没有开放的 Pull Request。';
+
+  @override
+  String get githubWorkDraftBadge => '草稿';
+
+  @override
+  String get githubWorkDispatchAgent => '派发给智能体处理';
+
+  @override
+  String get githubWorkSendToLead => '交给当前 Lead 协作';
+
+  @override
+  String get githubWorkOpenInBrowser => '在 GitHub 打开';
+
+  @override
+  String get githubWorkReadOnlyNote => '合并、关闭等写操作请通过 GitHub 网页或在主机终端授权后执行。';
+
+  @override
+  String get githubWorkHostUnsupportedTitle => '当前主机未提供 GitHub 工作接口';
+
+  @override
+  String get githubWorkHostUnsupportedBody => '此主机暂未暴露只读 GitHub 议题/PR 读取接口。你可以直接在该工作区启动智能体、打开主机终端运行 gh，或切换到支持该能力的主机。';
+
+  @override
+  String get githubWorkGhMissingTitle => '主机未检测到 GitHub CLI（gh）';
+
+  @override
+  String get githubWorkGhMissingBody => '在主机安装并登录 gh 后刷新即可直接浏览该仓库的议题与 PR。';
+
+  @override
+  String get githubWorkGhUnauthTitle => '主机上的 gh 尚未登录';
+
+  @override
+  String get githubWorkGhUnauthBody => '请在主机终端运行 gh auth login 完成授权，然后刷新本页。';
+
+  @override
+  String get githubWorkNotGitRepoTitle => '当前目录不是 Git 仓库';
+
+  @override
+  String get githubWorkNotGitRepoBody => '请选择包含 GitHub 远程仓库的工作区。';
+
+  @override
+  String get githubWorkNotGitHubTitle => '未检测到 GitHub 远程仓库';
+
+  @override
+  String get githubWorkNotGitHubBody => '当前仓库的 origin 未指向 GitHub，可切换其他工作区。';
+
+  @override
+  String get githubWorkLoadFailed => '没能读取当前主机的 GitHub 状态';
+
+  @override
+  String get githubWorkStartAgentInWorkspace => '在工作区启动智能体';
+
+  @override
+  String get githubWorkOpenTerminal => '打开主机终端';
+
+  @override
+  String get githubWorkSwitchHost => '切换远程主机';
+
+  @override
+  String get githubWorkHostIdentityRequired => '连接并确认当前主机后，才能添加或移除 GitHub 引用。';
 }

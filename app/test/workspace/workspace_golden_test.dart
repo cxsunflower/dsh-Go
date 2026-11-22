@@ -52,7 +52,10 @@ void main() {
       final host = sampleWorkspaceHost()..pinned = ['s4'];
       return workspaceOverrides(host);
     },
-    before: _settle,
+    before: (tester) async {
+      await _settle(tester);
+      await loadGoldenBrandMark(tester);
+    },
   );
 
   goldenBoth(
@@ -61,6 +64,7 @@ void main() {
     overrides: () => workspaceOverrides(sampleWorkspaceHost()),
     before: (tester) async {
       await _settle(tester);
+      await loadGoldenBrandMark(tester);
       await tester.tap(find.descendant(of: find.byType(WorkspaceSwitcher), matching: find.byType(InkWell)));
       await _settle(tester);
     },

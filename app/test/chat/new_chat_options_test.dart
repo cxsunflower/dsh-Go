@@ -3,6 +3,7 @@
 // session before its prompt — and does not send under defaults the person
 // did not choose when applying fails, not even after a restart.
 
+import 'package:dsh_app/state/agent_conversations_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/models_state.dart' show pendingModelProvider;
 import 'package:dsh_app/state/new_chat_modes.dart';
@@ -132,6 +133,57 @@ void main() {
     expect(host.calls('commands/execute').map((a) => (a['agentId'], a['line'])), [('fresh', '/permission read-only')]);
     expect(harness.controllers['fresh']!.sent, ['你好']);
     expect(_container(tester).read(pendingNewChatModesProvider).isEmpty, isTrue);
+  });
+
+  testWidgets('a permission confirmation opened in one draft cannot authorize the next', (tester) async {
+    await _pump(tester, ChatHarness(newChatCatalogs: true), _Host());
+    final c = _container(tester);
+    final tabs = c.read(agentWorkbenchProvider.notifier);
+    const dsh = AgentConversationAgent(id: 'dsh');
+    final a = tabs.newDraft(dsh);
+    await pumpFrames(tester);
+    await _pick(tester, '工作区内修改', '完全权限');
+    final b = tabs.newDraft(dsh);
+    await pumpFrames(tester);
+    await tester.tap(find.text('开启完全权限').last);
+    await pumpFrames(tester);
+    expect(c.read(draftNewChatModesProvider(a)).isEmpty, isTrue);
+    expect(c.read(draftNewChatModesProvider(b)).isEmpty, isTrue);
+    expect(find.text('工作区内修改'), findsOneWidget);
+  });
+
+  testWidgets('first send consumes only its native draft permission and preset', (tester) async {
+    final host = _Host();
+    final harness = ChatHarness(created: 'fresh', newChatCatalogs: true);
+    await _pump(tester, harness, host);
+    final c = _container(tester);
+    final tabs = c.read(agentWorkbenchProvider.notifier);
+    const dsh = AgentConversationAgent(id: 'dsh');
+    final a = tabs.newDraft(dsh);
+    await pumpFrames(tester);
+    await _pick(tester, '标准模式', '极简模式');
+    await _pick(tester, '工作区内修改', '仅可查看');
+    final b = tabs.newDraft(dsh);
+    await pumpFrames(tester);
+    expect(find.text('标准模式'), findsOneWidget);
+    expect(find.text('工作区内修改'), findsOneWidget);
+    await _pick(tester, '工作区内修改', '完全权限');
+    await tester.tap(find.text('开启完全权限').last);
+    await pumpFrames(tester);
+    tabs.activate(a);
+    await pumpFrames(tester);
+    expect(find.text('仅可查看'), findsOneWidget);
+    await _send(tester, 'send A');
+    expect(host.calls('agentPresets/select'), [
+      {'agentId': 'fresh', 'agentPreset': 'minimal'},
+    ]);
+    expect(host.calls('commands/execute').map((a) => (a['agentId'], a['line'])), [('fresh', '/permission read-only')]);
+    expect(harness.controllers['fresh']!.sent, ['send A']);
+    expect(c.read(draftNewChatModesProvider(a)).isEmpty, isTrue);
+    tabs.activate(b);
+    await pumpFrames(tester);
+    expect(find.text('完全权限'), findsOneWidget);
+    expect(c.read(draftNewChatModesProvider(b)).permission, 'danger-full-access');
   });
 
   testWidgets('picking the default again keeps the default (nothing to apply)', (tester) async {

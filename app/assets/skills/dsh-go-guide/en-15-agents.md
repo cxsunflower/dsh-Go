@@ -46,6 +46,32 @@ With no chat open the page asks you to **Open a chat first**; when the team can'
 
 The AI forms the team in a chat: ask it to put a team together and it assigns work on the task board. Once there are members, come back here to see who is doing what.
 
+## Talking to one agent
+
+Open the agent picker from **New chat** in the sidebar, the new-chat button at the top right of the native chat, or the plus button in the tab bar. Choose DSH for a native chat. With Claude Code, Codex or Antigravity, your first message goes directly to the selected CLI. The current host determines which agents and models are available. While the list loads, you can wait or choose DSH. Dismissing the picker keeps your current conversation open.
+
+Open Agents in Settings to manage the vendor CLIs detected on the current host. When supported, you can enable each CLI, set a default agent, choose touch chat or the original terminal, and see the available permission modes and launch command. Terminal-only CLIs open in the terminal.
+
+You can also save a named launch profile. For example, create a DSH profile called Code review, select a model and agent preset available on your host, and choose the profile from New chat.
+
+Claude Code, Codex and Antigravity run on the current host. The picker also lists CLIs the host has yet to detect. Open an entry for setup instructions, install its CLI on the host or switch to a development host that already has it, then check again. You can save a CLI profile before the executable is available. Each host has its own profiles.
+
+On a phone, the tab bar shows the current conversation. Swipe across it to switch to an adjacent conversation, or tap the count on the left to see all open tabs. You can also open a conversation from the sidebar or search history by agent, working directory or keyword. In an external agent conversation, switch between touch chat and the original terminal to read messages or operate the CLI's interactive menus. The host must keep running to reattach to the original terminal process.
+
+Use Search chats at the top of the sidebar. In the search page, DSH searches native chat titles and messages. Switch to History to find conversations from all agents using the same keyword.
+
+## Working with different agents
+
+Open the collaboration board on the Agent team page when your host offers it. Give the lead a goal to break down, or create a task yourself and choose its owner. The list shows the agents this host can launch, including DSH and available installations of Codex, Antigravity and Claude Code. External CLIs use the development host's sign-in and working directory.
+
+For example, assign an interface change to one member and a review to another. Enable writing for the first task and select it as the source worktree for the review. Each Git write task has its own worktree, so the reviewer can inspect uncommitted changes. Mark the first task complete to release its dependents. Write tasks in ordinary folders run in sequence.
+
+Use the orchestration view on the board to see task order and dependencies. New results from DSH subagents and external workers appear as summary cards in the lead's original conversation. When you reopen it, you can still read the summaries and use the cards to open the subagent chat or view the external task output.
+
+Open workspace cleanup on the collaboration board to preview and select task worktrees for removal. The host rechecks whether a task is active, whether another task is using the worktree, and whether it contains local changes. You can still read conversation history and task results after cleanup. Use GitHub work to link an issue or pull request to a workspace, open the link, or start a chat with the reference.
+
+Open an external member's task to switch between touch chat and the original terminal. Touch chat displays messages and tool names in the dsh-Go theme. The original terminal keeps the CLI's colors and interactive menus. Both views control the same running process. Switch to the terminal to answer a CLI confirmation. If the phone disconnects, reopen the same task to reattach to the terminal still running on the host.
+
 ## Subagent settings
 
 <!-- nav: commonSettings,engineSettingsTitle,engineSubagentTitle -->

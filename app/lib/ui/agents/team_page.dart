@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/agents_state.dart';
+import '../../state/collaboration_state.dart';
 import '../../state/connection_state.dart';
 import '../../state/models_state.dart';
 import '../../state/plugins_state.dart';
@@ -31,26 +32,31 @@ import '../plugins/plugin_actions.dart' show togglePluginBundle;
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import 'agent_brand_mark.dart';
 import 'agent_widgets.dart';
+import 'collaboration_board.dart';
 
-enum _TeamTab { members, tasks, messages }
+enum _TeamTab { members, tasks, messages, collab }
 
 class TeamPage extends ConsumerStatefulWidget {
-  const TeamPage({super.key, this.sessionId});
+  const TeamPage({super.key, this.sessionId, this.initialCollab = false});
 
   /// A conversation of the team (the Lead or a teammate); null: the
   /// conversation on screen.
   final String? sessionId;
 
-  static Route<void> route({String? sessionId}) =>
-      MaterialPageRoute<void>(builder: (_) => TeamPage(sessionId: sessionId));
+  /// When true, opens directly on the mixed-agent collaboration board tab.
+  final bool initialCollab;
+
+  static Route<void> route({String? sessionId, bool initialCollab = false}) =>
+      MaterialPageRoute<void>(builder: (_) => TeamPage(sessionId: sessionId, initialCollab: initialCollab));
 
   @override
   ConsumerState<TeamPage> createState() => _TeamPageState();
 }
 
 class _TeamPageState extends ConsumerState<TeamPage> {
-  _TeamTab _tab = _TeamTab.members;
+  late _TeamTab _tab = widget.initialCollab ? _TeamTab.collab : _TeamTab.members;
   bool _enabling = false;
 
   Future<void> _enable(PluginBundle bundle) async {
@@ -90,8 +96,23 @@ class _TeamPageState extends ConsumerState<TeamPage> {
     }
     final leadId = ref.watch(subagentParentProvider(sessionId))?.address.parentSessionId ?? sessionId;
     final async = ref.watch(teamProvider(leadId));
+    final boardAsync = ref.watch(collaborationBoardProvider(leadId));
     final team = async.value;
+    final boardError = boardAsync.hasError ? boardAsync.error : null;
+    final hasCollab =
+        boardAsync.value != null ||
+        boardError is DshRemoteException ||
+        (boardError is DshHttpException && boardError.statusCode >= 500);
     if (team == null) {
+      if (hasCollab) {
+        return _CollaborationOnlyView(
+          leadId: leadId,
+          board: boardAsync.value,
+          enabling: _enabling,
+          onEnable: _enable,
+          onRefresh: () => ref.read(collaborationBoardProvider(leadId).notifier).refresh(),
+        );
+      }
       return AppPage.list(
         title: l10n.botsAgentTeam,
         children: [
@@ -106,13 +127,154 @@ class _TeamPageState extends ConsumerState<TeamPage> {
         ],
       );
     }
+    final activeTab = !hasCollab && _tab == _TeamTab.collab ? _TeamTab.members : _tab;
     return _TeamView(
       leadId: leadId,
       currentId: sessionId,
       team: team,
-      tab: _tab,
+      board: boardAsync.value,
+      tab: activeTab,
+      showCollab: hasCollab,
       onTab: (tab) => setState(() => _tab = tab),
       onOpen: (member) => _open(leadId, member),
+      onRefreshCollab: () => ref.read(collaborationBoardProvider(leadId).notifier).refresh(),
+    );
+  }
+}
+
+/// Shared [PageHero] for the mixed collaboration surface (both standalone when
+/// native Agent Teams is off and on the 4th tab when native Agent Teams is on).
+/// Omits stats and status subtitle while [board] is loading or unavailable so
+/// neither false zeros nor native Team counts appear above the board.
+PageHero _collaborationHero(L10n l10n, {required String? leadTitle, required CollaborationBoard? board}) {
+  final tasks = board?.tasks ?? const <CollaborationTask>[];
+  final agents = board?.agents ?? const <String>[];
+  final running = tasks.where((t) => t.status == 'running').length;
+  final done = tasks.where((t) => t.status == 'completed').length;
+  return PageHero(
+    leading: board == null ? null : _ProviderBrandStack(agents: agents.isEmpty ? const ['dsh'] : agents),
+    title: leadTitle == null || leadTitle.isEmpty ? l10n.collabTitle : leadTitle,
+    subtitle: board == null
+        ? null
+        : Row(
+            children: [
+              StatusDot(tone: running > 0 ? StatusTone.busy : StatusTone.idle, size: 6),
+              const SizedBox(width: 6),
+              Flexible(child: Text(running > 0 ? l10n.collabRunningTasksCount(running) : l10n.collabIdleSummary)),
+            ],
+          ),
+    stats: board == null
+        ? const []
+        : [
+            ('${agents.length}', l10n.collabStatsAgents),
+            ('${tasks.length}', l10n.collabStatsTasks),
+            ('$done', l10n.collabStatsDone),
+          ],
+  );
+}
+
+/// Supported host where legacy native Agent Teams is off: surface the mixed
+/// collaboration board directly while keeping native Team opt-in discoverable.
+class _CollaborationOnlyView extends ConsumerWidget {
+  const _CollaborationOnlyView({
+    required this.leadId,
+    required this.board,
+    required this.enabling,
+    required this.onEnable,
+    required this.onRefresh,
+  });
+
+  final String leadId;
+  final CollaborationBoard? board;
+  final bool enabling;
+  final ValueChanged<PluginBundle> onEnable;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final sessions = ref.watch(hostSessionsProvider);
+    final bundle = ref.watch(agentTeamBundleProvider).value;
+    final canSwitch =
+        bundle != null && !bundle.enabled && bundle.readOnlyReason == null && !ref.watch(localSafeModeProvider);
+    final leadTitle = sessions[leadId]?.title?.trim();
+    final colors = DshColors.of(context);
+    final theme = Theme.of(context);
+
+    return AppPage(
+      title: l10n.botsAgentTeam,
+      actions: [
+        GlassIconButton(
+          key: CollaborationBoardView.refreshButtonKey,
+          icon: AppIcons.refresh,
+          tooltip: l10n.collabRefresh,
+          onPressed: onRefresh,
+        ),
+      ],
+      hero: _collaborationHero(l10n, leadTitle: leadTitle, board: board),
+      slivers: [
+        SliverList.list(
+          children: [
+            if (bundle == null || !bundle.enabled)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: ListPageCard(
+                  margin: EdgeInsets.zero,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        ListPageRow.horizontal,
+                        12,
+                        ListPageRow.horizontal,
+                        canSwitch ? 6 : 12,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 1),
+                                child: Icon(AppIcons.info, size: 20, color: colors.info),
+                              ),
+                              const SizedBox(width: ListPageRow.gap),
+                              Expanded(
+                                child: Text(
+                                  l10n.collabNativeTeamOffHint,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    height: 1.4,
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (canSwitch) ...[
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: TextButton(
+                                onPressed: enabling ? null : () => onEnable(bundle),
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(0, 44),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                ),
+                                child: Text(enabling ? l10n.botsTeamEnabling : l10n.botsTeamEnable),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            CollaborationBoardView(leadId: leadId),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -166,17 +328,23 @@ class _TeamView extends ConsumerWidget {
     required this.leadId,
     required this.currentId,
     required this.team,
+    required this.board,
     required this.tab,
+    required this.showCollab,
     required this.onTab,
     required this.onOpen,
+    required this.onRefreshCollab,
   });
 
   final String leadId;
   final String currentId;
   final TeamSnapshot team;
+  final CollaborationBoard? board;
   final _TeamTab tab;
+  final bool showCollab;
   final ValueChanged<_TeamTab> onTab;
   final ValueChanged<TeamMember> onOpen;
+  final VoidCallback onRefreshCollab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -192,26 +360,41 @@ class _TeamView extends ConsumerWidget {
       _TeamTab.members => _MembersTab(members: members, currentId: currentId, onOpen: onOpen),
       _TeamTab.tasks => _TasksTab(tasks: team.tasks),
       _TeamTab.messages => _MessagesTab(leadId: leadId, members: members),
+      _TeamTab.collab => CollaborationBoardView(leadId: leadId),
     };
+
+    final hero = tab == _TeamTab.collab
+        ? _collaborationHero(l10n, leadTitle: leadTitle, board: board)
+        : PageHero(
+            leading: _AvatarStack(names: [for (final m in members) m.member.name]),
+            title: leadTitle == null || leadTitle.isEmpty ? l10n.botsAgentTeam : leadTitle,
+            subtitle: Row(
+              children: [
+                StatusDot(tone: running > 0 ? StatusTone.busy : StatusTone.idle, size: 6),
+                const SizedBox(width: 6),
+                Flexible(child: Text(running > 0 ? l10n.botsMembersWorking(running) : l10n.botsTeamStandby)),
+              ],
+            ),
+            stats: [
+              ('${members.length}', l10n.botsMembers),
+              ('${team.tasks.length}', l10n.botsTasks),
+              ('$done', l10n.commonCompleted),
+            ],
+          );
 
     return AppPage(
       title: l10n.botsAgentTeam,
-      hero: PageHero(
-        leading: _AvatarStack(names: [for (final m in members) m.member.name]),
-        title: leadTitle == null || leadTitle.isEmpty ? l10n.botsAgentTeam : leadTitle,
-        subtitle: Row(
-          children: [
-            StatusDot(tone: running > 0 ? StatusTone.busy : StatusTone.idle, size: 6),
-            const SizedBox(width: 6),
-            Flexible(child: Text(running > 0 ? l10n.botsMembersWorking(running) : l10n.botsTeamStandby)),
-          ],
-        ),
-        stats: [
-          ('${members.length}', l10n.botsMembers),
-          ('${team.tasks.length}', l10n.botsTasks),
-          ('$done', l10n.commonCompleted),
-        ],
-      ),
+      actions: tab == _TeamTab.collab
+          ? [
+              GlassIconButton(
+                key: CollaborationBoardView.refreshButtonKey,
+                icon: AppIcons.refresh,
+                tooltip: l10n.collabRefresh,
+                onPressed: onRefreshCollab,
+              ),
+            ]
+          : const [],
+      hero: hero,
       slivers: [
         SliverList.list(
           children: [
@@ -238,6 +421,7 @@ class _TeamView extends ConsumerWidget {
                   PillSegment(_TeamTab.members, l10n.botsMembers),
                   PillSegment(_TeamTab.tasks, l10n.botsTasks),
                   PillSegment(_TeamTab.messages, l10n.botsMessages),
+                  if (showCollab) PillSegment(_TeamTab.collab, l10n.collabTab),
                 ],
                 selected: tab,
                 onChanged: onTab,
@@ -285,6 +469,53 @@ class _AvatarStack extends StatelessWidget {
             Positioned(
               left: step * i,
               child: AgentAvatar(name, size: size, ring: ring),
+            ),
+          if (rest > 0)
+            Positioned(
+              left: step * shown.length,
+              child: AgentAvatar('+$rest', size: size, ring: ring),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProviderBrandStack extends StatelessWidget {
+  const _ProviderBrandStack({required this.agents});
+
+  final List<String> agents;
+
+  static const size = 38.0;
+  static const step = 22.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = agents.take(agents.length > 4 ? 3 : 4).toList();
+    final rest = agents.length - shown.length;
+    final ring = DshSurfaces.of(context).backdropTop;
+    final count = shown.length + (rest > 0 ? 1 : 0);
+    if (count == 0) {
+      return const SizedBox.square(dimension: size);
+    }
+    return SizedBox(
+      width: size + step * (count - 1),
+      height: size,
+      child: Stack(
+        children: [
+          for (final (i, agentId) in shown.indexed)
+            Positioned(
+              left: step * i,
+              child: Container(
+                width: size,
+                height: size,
+                padding: const EdgeInsets.all(2),
+                decoration: ShapeDecoration(
+                  color: ring,
+                  shape: Squircle.border(size * 0.30),
+                ),
+                child: AgentBrandMark(agentId: agentId, size: size - 4, framed: true),
+              ),
             ),
           if (rest > 0)
             Positioned(

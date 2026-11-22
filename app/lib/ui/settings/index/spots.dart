@@ -67,6 +67,7 @@ enum SettingsPageId {
   personalization,
   replyPrefs,
   agentPresets,
+  agents,
   phone,
   phoneAppRules,
   phoneAlwaysAllow,
@@ -416,6 +417,14 @@ final _pages = <SettingsPageMeta>[
     parent: SettingsPageId.personalization,
     keywords: (l) => l.searchKwAgentPresets,
     links: const ['agent-presets'],
+  ),
+  SettingsPageMeta(
+    SettingsPageId.agents,
+    title: (l) => l.agentSettingsTitle,
+    group: _ai,
+    keywords: (l) => l.searchKwAgents,
+    freq: Freq.medium,
+    links: const ['agents'],
   ),
   // 能力
   SettingsPageMeta(
@@ -767,6 +776,14 @@ abstract final class Spots {
     title: (l) => l.hubSettingsVisualReplies,
     keywords: (l) => l.searchKwVisualReplies,
     condition: SpotCondition.localHost,
+  );
+
+  // 智能体.
+  static final addAgentProfile = SettingSpot(
+    'add-agent-profile',
+    page: SettingsPageId.agents,
+    title: (l) => l.agentSettingsAddCustom,
+    keywords: (l) => l.searchKwAddAgent,
   );
 
   // 手机操控.
@@ -1246,6 +1263,7 @@ final _rows = <SettingSpot>[
   Spots.phoneFiles,
   Spots.permissionPhoneConfirm,
   Spots.visualReplies,
+  Spots.addAgentProfile,
   Spots.phoneA11yRestore,
   Spots.phoneConfirm,
   Spots.phoneAutoCollapse,

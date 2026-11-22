@@ -122,5 +122,7 @@
   "searchKwWebBusySend": "send,queue,while AI works",
   "searchKwPluginsMarket": "plugin market,install plugins,marketplace",
   "searchKwUsageStats": "statistics,stats,usage data,analytics,telemetry,anonymous,privacy,data",
-  "searchKwQuickPanel": "swipe,left swipe,shortcuts,gesture,quick panel,quick access"
+  "searchKwQuickPanel": "swipe,left swipe,shortcuts,gesture,quick panel,quick access",
+  "searchKwAgents": "agents,ai agents,cli,claude code,codex,antigravity,custom agent,assistants,manage agents",
+  "searchKwAddAgent": "add agent,new agent,custom agent,assistant,model assistant"
 }

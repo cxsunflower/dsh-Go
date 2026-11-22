@@ -966,7 +966,13 @@ class _Footer extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        BrandLockup(fontSize: word, label: AppInfo.name, color: ink, glyphColor: onField ? Colors.white : null),
+        BrandLockup(
+          fontSize: word,
+          label: AppInfo.name,
+          color: ink,
+          glyphColor: onField ? Colors.white : null,
+          preferVector: true,
+        ),
         const SizedBox(height: 3),
         Padding(
           // Under the word, not the glyph.

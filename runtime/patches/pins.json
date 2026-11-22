@@ -1,5 +1,13 @@
 {
   "patches": {
+    "agent-conversation-owners.diff": {
+      "0.2.2-rc.1": {
+        "node_modules/@deepseek-ai/dsh-api-session-controller/lib/index.js": {
+          "after": "3c7d86cc179a82407482b77d54178b124b6c559826829bc7a3bf43128fbfa349",
+          "before": "5e14c333b6e401448f17205b5afc4abfcd52b8ed706ff9253a43215a061c73cd"
+        }
+      }
+    },
     "attachment-direct-boundary.diff": {
       "0.2.2-rc.1": {
         "node_modules/@deepseek-ai/dsh-attachment-local/lib/index.js": {
@@ -21,6 +29,22 @@
         "node_modules/@deepseek-ai/dsh-client-hmr/lib/index.js": {
           "after": "b5abcec230011f25b6ab8eab9c1da41eddc9e050ce4ca57d8bda5715982edd30",
           "before": "dcc6157a921254b0fa059fd498b90dad651b1908b8ac59ef5ecd1ab488269409"
+        }
+      }
+    },
+    "collaboration-execution.diff": {
+      "0.2.2-rc.1": {
+        "node_modules/@deepseek-ai/dsh-api-terminal-controller/lib/index.js": {
+          "after": "b409cf3ba4724b23c2e7bee88326f860036aee77796ca110d64b691f352646c1",
+          "before": "0cefb34efc0cae1da14dfbcdcad6c899422e052add9238d0442a97d71ed98cdf"
+        },
+        "node_modules/@deepseek-ai/dsh-subprocess-local/lib/index.js": {
+          "after": "c9b24a6163afcbe395184cdde96c7995b6e233fb3d40531d92e91e4259e79db4",
+          "before": "4784084d8dd7abf217b75fe546dec6c87975a167e1a20ed035e220d279080d1c"
+        },
+        "node_modules/node-pty/lib/worker/conoutSocketWorker.js": {
+          "after": "d7912cc6dda546c069009d368b3149dc0c49f1a2072d071ada238200c013110f",
+          "before": "241ff80c89ab6aaf01a7f98b9ae5d865cd3f76850b1eb5ba8a0aa30fbbe5ab2d"
         }
       }
     },
@@ -2515,7 +2539,9 @@
       "deepseek-refusal.diff",
       "deepseek-unnamed-stream-error.diff",
       "web-empty-reply-notice.diff",
-      "profile-root-installation-precedence.diff"
+      "profile-root-installation-precedence.diff",
+      "collaboration-execution.diff",
+      "agent-conversation-owners.diff"
     ],
     "ohos": [
       "cordis-effect-dispose-completion.diff",
@@ -2672,6 +2698,8 @@
       "deepseek-unnamed-stream-error.diff",
       "web-empty-reply-notice.diff",
       "profile-root-installation-precedence.diff",
+      "collaboration-execution.diff",
+      "agent-conversation-owners.diff",
       "ohos-attachment-publication.diff",
       "ohos-attachment-diagnostic.diff",
       "ohos-hap-native-libraries.diff",

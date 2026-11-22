@@ -416,6 +416,41 @@ void main() {
       expect(pipe.cancelled, 1);
       expect(pipe.attachment.isClosed, isTrue);
     });
+
+    test('writeAcknowledged resolves only when the final chunk is acknowledged', () async {
+      final pipe = Pipe(environment: const TerminalEnvironment(maxInputBytes: 8));
+      await pipe.host(snapshotJson());
+      var settled = false;
+      final acked = pipe.attachment.writeAcknowledged('0123456789abcdef').then((value) {
+        settled = true;
+        return value;
+      });
+      expect(pipe.commands.map((c) => c['sequence']), [1, 2]);
+      await pipe.host({'type': 'ack', 'sequence': 1});
+      expect(settled, isFalse, reason: 'must wait for the final chunk ack');
+      await pipe.host({'type': 'ack', 'sequence': 2});
+      expect(await acked, isTrue);
+    });
+
+    test('writeAcknowledged returns false on host refusal, carrier loss, or close', () async {
+      final refusedPipe = Pipe();
+      await refusedPipe.host(snapshotJson());
+      final refused = refusedPipe.attachment.writeAcknowledged('hello');
+      await refusedPipe.host({'type': 'ack', 'sequence': 1, 'refusal': 'read-only'});
+      expect(await refused, isFalse);
+
+      final droppedPipe = Pipe();
+      await droppedPipe.host(snapshotJson());
+      final dropped = droppedPipe.attachment.writeAcknowledged('hello');
+      droppedPipe.down.addError(const DshCarrierLostException('socket closed'));
+      expect(await dropped, isFalse);
+
+      final endedPipe = Pipe();
+      await endedPipe.host(snapshotJson());
+      final ended = endedPipe.attachment.writeAcknowledged('hello');
+      await endedPipe.down.close();
+      expect(await ended, isFalse);
+    });
   });
 }
 

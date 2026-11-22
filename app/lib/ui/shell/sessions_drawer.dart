@@ -15,6 +15,7 @@ import '../../l10n/l10n.dart';
 import '../../runtime/runtime_bridge.dart';
 import '../../runtime/runtime_state.dart';
 import '../../runtime/local_footprint.dart';
+import '../../state/agent_conversations_state.dart';
 import '../../state/bots_state.dart';
 import '../../state/connection_state.dart';
 import '../../state/engine_control.dart';
@@ -25,6 +26,7 @@ import '../../state/session_deletion_state.dart';
 import '../../state/sessions_state.dart';
 import '../../state/read_list_identity.dart';
 import '../../state/workspaces_state.dart';
+import '../agents/agent_launch_sheet.dart' show openNewConversationEntry;
 import '../bots/bots_page.dart' show BotsPage, UnreadBadge;
 import '../chat/media/media_format.dart' show chatTitleShown;
 import '../common/app_sheet.dart';
@@ -49,11 +51,14 @@ import '../workspace/workspace_switcher.dart';
 import '../workspace/workspaces_page.dart';
 import 'adaptive/adaptive_layout.dart' show WindowClass;
 import 'brand_mark.dart';
+import 'drawer/agent_history_view.dart';
+import 'drawer/agent_sidebar_widgets.dart';
 import 'drawer/drawer_actions.dart';
 import 'drawer/drawer_destination.dart';
 import 'drawer/archive_notice.dart';
 import 'drawer/drawer_filter_bar.dart';
 import 'drawer/drawer_list.dart';
+import 'drawer/mixed_conversation_list.dart';
 import 'drawer/selection_bars.dart';
 import 'drawer/session_deletion.dart';
 import 'session_search_page.dart';
@@ -114,8 +119,7 @@ class SessionsDrawer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     void newChat() {
-      ref.read(currentSessionProvider.notifier).select(null);
-      onClose();
+      unawaited(openNewConversationEntry(context, ref, onBeforeOpen: onClose));
     }
 
     void manageWorkspaces() {
@@ -126,6 +130,8 @@ class SessionsDrawer extends ConsumerWidget {
 
     final selecting =
         ref.watch(drawerSelectionProvider.select((s) => s != null)) && ref.watch(drawerScopeProvider)?.readOnly != true;
+    final hasAgents = ref.watch(agentConversationCatalogProvider.select((a) => a.value != null));
+    final sidebarMode = hasAgents ? ref.watch(agentSidebarModeProvider) : AgentSidebarMode.open;
     // The drawer stays mounted with the shell: it keeps the unread record
     // following what the person opens and leaves.
     ref.listen(drawerSeenProvider, (_, _) {});
@@ -201,16 +207,18 @@ class SessionsDrawer extends ConsumerWidget {
           ],
         ),
       ),
-      SmoothSize(
-        duration: AppMotion.of(context, AppMotion.standard),
-        curve: AppMotion.std,
-        alignment: Alignment.topCenter,
-        child: const DrawerFilterBar(),
-      ),
+      if (hasAgents && !selecting) const AgentSidebarModeBar(),
+      if (sidebarMode == AgentSidebarMode.open)
+        SmoothSize(
+          duration: AppMotion.of(context, AppMotion.standard),
+          curve: AppMotion.std,
+          alignment: Alignment.topCenter,
+          child: const DrawerFilterBar(),
+        ),
     ];
-    final list = _EdgeFade(
-      child: _SessionList(onClose: onClose, now: now),
-    );
+    final list = hasAgents && sidebarMode == AgentSidebarMode.history
+        ? AgentHistoryView(onClose: onClose, now: now)
+        : _EdgeFade(child: _SessionList(onClose: onClose, now: now, mixedAgents: hasAgents));
 
     const radius = BorderRadius.only(topRight: Radius.circular(AppShape.xl), bottomRight: Radius.circular(AppShape.xl));
     final content = Material(
@@ -459,10 +467,11 @@ class _EdgeFade extends StatelessWidget {
 }
 
 class _SessionList extends ConsumerWidget {
-  const _SessionList({required this.onClose, this.now});
+  const _SessionList({required this.onClose, this.now, this.mixedAgents = false});
 
   final VoidCallback onClose;
   final DateTime? now;
+  final bool mixedAgents;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -473,7 +482,41 @@ class _SessionList extends ConsumerWidget {
     // Null while loading, or while a selected workspace's members haven't
     // arrived (rather than flash every conversation).
     final scope = ref.watch(drawerScopeProvider);
+    final mixedScopeReady =
+        mixedAgents &&
+        (workspace != null || ref.watch(workspacePrefsProvider.select((p) => p.loaded && p.selected == null)));
+    final hostRows = mixedScopeReady
+        ? ref.watch(agentConversationHistoryProvider(currentHostOpenHistoryQuery(workspace))).value?.conversations
+        : null;
+    final historyById = {for (final row in hostRows ?? const <AgentConversation>[]) row.id: row};
+    final tabs = mixedScopeReady
+        ? ref.watch(agentWorkbenchProvider.select((w) => w.tabs))
+        : const <AgentConversationTab>[];
+    bool inWorkspace(AgentConversationTab tab) {
+      // The host also knows which workspace owns a task running in a different cwd.
+      if (workspace == null || historyById.containsKey(tab.conversation?.id)) return true;
+      if (tab.workspaceId != null) return tab.workspaceId == workspace.workspaceId;
+      final cwd = tab.cwd ?? tab.conversation?.cwd;
+      return cwd != null && normalizeConversationDir(cwd) == normalizeConversationDir(workspace.path);
+    }
+
+    final localTabs = tabs.where(inWorkspace).toList(growable: false);
+    final hasMixedExternal =
+        localTabs.any((t) => !isDshAgentId(t.agent) || t.dshSessionId == null) ||
+        historyById.values.any((c) => !isDshAgentId(c.agent) && isAgentConversationOpenStatus(c.status));
+
     if (scope == null) {
+      if (hasMixedExternal) {
+        return MixedConversationList(
+          localTabs: localTabs,
+          historyById: historyById,
+          now: now,
+          readOnly: true,
+          onCloseDrawer: onClose,
+          onOpenNative: (_) {},
+          onLongPressNative: (_) {},
+        );
+      }
       if (ref.watch(readListLiveConnectionProvider) == null && !sessions.isLoading) return const _EmptyState();
       if (sessions.hasError) {
         return _Centered(
@@ -492,40 +535,62 @@ class _SessionList extends ConsumerWidget {
     // fold into one row that opens the Bot pages.
     final botReady = ref.watch(dsBotProvider.select((s) => s.ready));
     final showBots = scope.bots.isNotEmpty || (workspace == null && botReady);
-    if (scope.sessions.isEmpty && !showBots && ref.watch(drawerViewProvider).folders.isEmpty) {
+    if (scope.sessions.isEmpty && !showBots && !hasMixedExternal && ref.watch(drawerViewProvider).folders.isEmpty) {
       if (scope.readOnly) return _Centered(child: Text(readListStatusText(scope.status)));
       return workspace == null ? const _EmptyState() : const _WorkspaceEmptyState();
     }
+    final leading = showBots
+        ? DsBotDrawerRow(
+            running: scope.bots.any((s) => s.running),
+            onTap: () {
+              Navigator.of(context).push(BotsPage.route());
+              // Close once the page covers us, so "back" lands on the chat.
+              Future<void>.delayed(AppMotion.slow, onClose);
+            },
+          )
+        : null;
+    void openNative(String id) {
+      if (ref.read(readListIdentityProvider) != identity ||
+          ref.read(drawerScopeProvider)?.sessions.any((s) => s.sessionId == id) != true) {
+        return;
+      }
+      if (mixedAgents) {
+        ref.read(agentWorkbenchProvider.notifier).showNative(id);
+      } else {
+        ref.read(currentSessionProvider.notifier).select(id);
+      }
+      onClose();
+    }
+
+    void longPressNative(SessionSummary s) {
+      final current = ref.read(drawerScopeProvider);
+      if (ref.read(readListIdentityProvider) == identity &&
+          current?.readOnly == false &&
+          current!.sessions.any((row) => identical(row, s))) {
+        _showActions(context, ref, s);
+      }
+    }
+
+    if (mixedAgents) {
+      return MixedConversationList(
+        localTabs: localTabs,
+        historyById: historyById,
+        now: now,
+        readOnly: scope.readOnly,
+        leading: leading,
+        onCloseDrawer: onClose,
+        onOpenNative: openNative,
+        onLongPressNative: longPressNative,
+      );
+    }
+
     return DrawerConversationList(
       now: now,
       onNewChat: onClose,
       readOnly: scope.readOnly,
-      leading: showBots
-          ? DsBotDrawerRow(
-              running: scope.bots.any((s) => s.running),
-              onTap: () {
-                Navigator.of(context).push(BotsPage.route());
-                // Close once the page covers us, so "back" lands on the chat.
-                Future<void>.delayed(AppMotion.slow, onClose);
-              },
-            )
-          : null,
-      onOpen: (id) {
-        if (ref.read(readListIdentityProvider) != identity ||
-            ref.read(drawerScopeProvider)?.sessions.any((s) => s.sessionId == id) != true) {
-          return;
-        }
-        ref.read(currentSessionProvider.notifier).select(id);
-        onClose();
-      },
-      onLongPress: (s) {
-        final current = ref.read(drawerScopeProvider);
-        if (ref.read(readListIdentityProvider) == identity &&
-            current?.readOnly == false &&
-            current!.sessions.any((row) => identical(row, s))) {
-          _showActions(context, ref, s);
-        }
-      },
+      leading: leading,
+      onOpen: openNative,
+      onLongPress: longPressNative,
     );
   }
 

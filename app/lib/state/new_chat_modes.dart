@@ -10,6 +10,7 @@ import 'package:dsh_client/dsh_client.dart' show ModelSelection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'agent_conversations_state.dart';
 import 'hosts_state.dart' show HostRef;
 import 'models_state.dart' show modelSelectionScopeProvider;
 
@@ -40,24 +41,46 @@ class NewChatModes {
 }
 
 class PendingNewChatModes extends Notifier<NewChatModes> {
+  PendingNewChatModes([this.draftKey]);
+  final String? draftKey;
+
   @override
   NewChatModes build() {
-    // A choice made for one host must not reach a host selected later, nor a
-    // new connection generation of the same host.
+    // Permissions remain scoped to this connection. Named tab presets also
+    // follow the workbench's asynchronous, host-scoped draft restoration.
     ref.watch(modelSelectionScopeProvider);
-    return const NewChatModes();
+    final key = draftKey;
+    if (key == null) return const NewChatModes();
+    final preset = agentWorkbenchProvider.select((s) => s.tabs.where((t) => t.key == key).firstOrNull?.draftPreset);
+    ref.listen(preset, (_, next) => state = state.withPreset(next));
+    return NewChatModes(preset: ref.read(preset));
   }
 
   /// Picks [preset]; null (or the Host default) keeps the default.
-  void selectPreset(String? preset) => state = state.withPreset(preset);
+  void selectPreset(String? preset) {
+    final key = draftKey;
+    if (key == null) {
+      state = state.withPreset(preset);
+    } else {
+      ref.read(agentWorkbenchProvider.notifier).setNativeDraftPreset(key, preset);
+    }
+  }
 
   /// Picks [permission]; null (or the effective default) keeps the default.
   void selectPermission(String? permission) => state = state.withPermission(permission);
 
-  void clear() => state = const NewChatModes();
+  void clear() {
+    selectPreset(null);
+    selectPermission(null);
+  }
 }
 
-final pendingNewChatModesProvider = NotifierProvider<PendingNewChatModes, NewChatModes>(PendingNewChatModes.new);
+/// A null key is the original, un-tabbed new conversation.
+final draftNewChatModesProvider = NotifierProvider.family<PendingNewChatModes, NewChatModes, String?>(
+  PendingNewChatModes.new,
+);
+
+final pendingNewChatModesProvider = draftNewChatModesProvider(null);
 
 /// What a session made on the new-chat screen still owes before its first
 /// prompt: the picks the Host has not confirmed yet. Null fields are settled.

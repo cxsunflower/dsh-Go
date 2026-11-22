@@ -1,0 +1,92 @@
+{
+  "agentSidebarTabOpen": "进行中",
+  "agentSidebarTabHistory": "历史",
+  "agentSidebarOpenSection": "智能体对话",
+  "agentSidebarChildTasksCount": "{count} 项子任务",
+  "@agentSidebarChildTasksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSidebarDraftBadge": "草稿",
+  "agentSidebarStatusRunning": "运行中",
+  "agentSidebarStatusWaiting": "等待中",
+  "agentSidebarStatusIdle": "空闲",
+  "agentSidebarStatusCompleted": "已完成",
+  "agentSidebarStatusFailed": "失败",
+  "agentSidebarStatusStopped": "已停止",
+  "agentSidebarSurfaceChat": "对话",
+  "agentSidebarSurfaceCli": "终端",
+  "agentSidebarUntitled": "未命名对话",
+  "agentSidebarUnread": "未读",
+  "agentSidebarAllAgents": "全部",
+  "agentSidebarScopeWorkspace": "当前工作区",
+  "agentSidebarScopeAll": "全部工作区",
+  "agentSidebarHistorySearchHint": "搜索历史对话…",
+  "agentSidebarHistoryEmpty": "暂无历史对话",
+  "agentSidebarHistoryEmptyFiltered": "没有匹配的历史对话",
+  "agentSidebarHistoryLoadFailed": "没能加载历史对话",
+  "agentSidebarHistoryLoadMore": "加载更多",
+  "agentSidebarHistoryLoadingMore": "正在加载…",
+  "agentSidebarHistoryPreview": "预览消息",
+  "agentSidebarHistoryHidePreview": "收起预览",
+  "agentSidebarHistoryPreviewEmpty": "暂无可预览消息",
+  "agentSidebarHistoryPreviewFailed": "没能读取预览",
+  "agentSidebarHistoryResume": "恢复",
+  "agentSidebarHistoryOpen": "打开",
+  "agentSidebarHistoryResuming": "正在恢复…",
+  "agentSidebarHistoryResumeFailed": "没能恢复会话：{error}",
+  "@agentSidebarHistoryResumeFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSidebarHistoryNativeId": "原生 ID {id}",
+  "@agentSidebarHistoryNativeId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSidebarHistoryUnknownDir": "其他目录",
+  "agentSidebarCloseTabOnly": "关闭标签页",
+  "agentSidebarCloseTabNotice": "仅关闭标签页，不会停止后台进程或删除历史记录",
+  "agentSidebarTabsSheetTitle": "打开的标签页 ({count})",
+  "@agentSidebarTabsSheetTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSidebarTabsCountSemantics": "{count} 个打开的标签页",
+  "@agentSidebarTabsCountSemantics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentSidebarTabsNewTooltip": "新建标签页",
+  "agentSidebarTabsCloseTooltip": "关闭「{title}」标签页",
+  "@agentSidebarTabsCloseTooltip": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSidebarTabsEmpty": "暂无打开的标签页",
+  "agentSidebarTabsCurrent": "当前",
+  "agentSidebarTabsSwipeHint": "左右滑动可切换标签页",
+  "agentSidebarSwitchToChat": "切到对话视图",
+  "agentSidebarSwitchToCli": "切到终端视图",
+  "agentSidebarPreviewRoleUser": "你",
+  "agentSidebarPreviewRoleAssistant": "回复",
+  "agentSidebarPreviewRoleTool": "工具"
+}

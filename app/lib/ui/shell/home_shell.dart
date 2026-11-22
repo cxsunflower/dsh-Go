@@ -15,10 +15,11 @@ import '../../links/app_links.dart';
 import '../../pets/overlay_channel.dart' show petOverlayChannelProvider;
 import '../../pets/pet_overlay_bridge.dart';
 import '../../state/adaptive_layout_state.dart';
+import '../../state/agent_conversations_state.dart';
 import '../../state/android_features.dart';
 import '../../state/drawer_view_state.dart' show drawerSelectionProvider;
 import '../../state/quick_panel_state.dart';
-import '../../state/sessions_state.dart' show currentSessionProvider;
+import '../agents/agent_workbench_host.dart';
 import '../bots/bot_alerts.dart';
 import '../chat/chat_screen.dart';
 import '../chat/composer_toast.dart' show composerToastGap;
@@ -140,11 +141,13 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
   );
 
   /// [QuickPanel.width], plus what it covers on a phone on its side.
-  double _quickPanelWidth(BuildContext context) => math.min(
-    (ref.read(currentSessionProvider) == null ? QuickPanel.width : QuickPanel.conversationWidth) +
-        MediaQuery.paddingOf(context).right,
-    MediaQuery.sizeOf(context).width - 56,
-  );
+  double _quickPanelWidth(BuildContext context) {
+    final hasNativeSession = ref.read(visibleNativeSessionProvider) != null;
+    return math.min(
+      (hasNativeSession ? QuickPanel.conversationWidth : QuickPanel.width) + MediaQuery.paddingOf(context).right,
+      MediaQuery.sizeOf(context).width - 56,
+    );
+  }
 
   void _slideOpen(AnimationController side) {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -193,7 +196,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
   Future<void> _search() async {
     final sessionId = await showSessionSearch(context);
     if (sessionId == null || !mounted) return;
-    ref.read(currentSessionProvider.notifier).select(sessionId);
+    ref.read(agentWorkbenchProvider.notifier).showNative(sessionId);
   }
 
   void _onDragStart(AnimationController side) {
@@ -285,7 +288,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final width = _drawerWidth(context);
-    final sessionId = ref.watch(currentSessionProvider);
+    final nativeSessionId = ref.watch(visibleNativeSessionProvider);
     final prefs = ref.watch(layoutPrefsProvider);
     // Multi-select in a list on screen (the open drawer, or the sidebar):
     // back ends it before anything else.
@@ -293,7 +296,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
     final layout = _layout = AdaptiveLayout.resolve(
       window: MediaQuery.sizeOf(context),
       padding: MediaQuery.paddingOf(context),
-      hasSession: sessionId != null,
+      hasSession: nativeSessionId != null,
       sidebarOpen: prefs.sidebarOpen,
       panelOpen: prefs.panelOpen,
     );
@@ -302,13 +305,14 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
     final sidebar = layout.left == LeftPane.sidebar;
     // With a conversation open the panel has that to show, whatever shortcuts it lists.
     final quickPanelOn =
-        !sidebar && ref.watch(quickPanelProvider.select((p) => p.available || (p.swipe && sessionId != null)));
+        !sidebar && ref.watch(quickPanelProvider.select((p) => p.available || (p.swipe && nativeSessionId != null)));
     if (!quickPanelOn && _quickPanel.value > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _quickPanel.value = 0;
       });
     }
-    final chat = widget.chatBuilder?.call(_onMenu) ?? ChatScreen(onOpenDrawer: _onMenu, backdrop: false);
+    final nativeChat = widget.chatBuilder?.call(_onMenu) ?? ChatScreen(onOpenDrawer: _onMenu, backdrop: false);
+    final chat = AgentWorkbenchHost(nativeChild: nativeChat, onOpenDrawer: _onMenu);
     // The floating pet outside the app hears every pet state.
     ref.listen<void>(petOverlayBridgeProvider, (_, _) {});
     return SafeModeNoticeListener(
@@ -409,8 +413,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
                               onWeb: () => _openDestination(DrawerDestination.web),
                               onSettings: () => _openDestination(DrawerDestination.settings),
                             ),
-                            panel: layout.panelAvailable && sessionId != null
-                                ? SessionDetailPage.panel(key: ValueKey(sessionId), sessionId: sessionId)
+                            panel: layout.panelAvailable && nativeSessionId != null
+                                ? SessionDetailPage.panel(key: ValueKey(nativeSessionId), sessionId: nativeSessionId)
                                 : null,
                           ),
                         ),
@@ -445,7 +449,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
                             drawer: QuickPanel(
                               motion: _quickPanel,
                               onOpen: _openDestination,
-                              sessionId: _quickPanelOpen ? sessionId : null,
+                              sessionId: _quickPanelOpen ? nativeSessionId : null,
                             ),
                             onClose: _closeQuickPanel,
                           ),

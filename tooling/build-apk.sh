@@ -19,8 +19,8 @@
 #   --keep-daemon                    leave the Gradle daemon running afterwards
 #   --no-companion                   release without the licensed companion pack
 #   --beta                           embed the beta channel token (internal builds only)
-#   --side                           test build that installs next to the released app
-#                                    (package ...dsh_app.test, named DSH Go 测试, own data)
+#   --side[=SUFFIX]                  install as ...dsh_app.SUFFIX with separate app data
+#                                    (default test, e.g. --side=multiagent)
 #   --dry-run                        print what would run
 #
 # The version name comes from app/pubspec.yaml; its `+N` is only a placeholder.
@@ -41,7 +41,7 @@ OUT="$APP/build/app/outputs/flutter-apk"
 usage() { sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 die() { echo "build-apk: $*" >&2; exit 1; }
 
-flavor=arm64 mode=release target='' code='' name='' dry=0 keep_daemon=0 want_beta=0 side=0 companion=1 no_companion=0
+flavor=arm64 mode=release target='' code='' name='' dry=0 keep_daemon=0 want_beta=0 side='' companion=1 no_companion=0
 extra=()
 while (($#)); do
   case "$1" in
@@ -56,7 +56,11 @@ while (($#)); do
     --build-name=*) name=${1#*=}; shift ;;
     --keep-daemon) keep_daemon=1; shift ;;
     --beta) want_beta=1; shift ;;
-    --side) side=1; shift ;;
+    --side) side=test; shift ;;
+    --side=*)
+      side=${1#*=}
+      [[ $side =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)*$ ]] || die "invalid package suffix: '$side'"
+      shift ;;
     --no-companion) companion=0 no_companion=1; shift ;;
     --dry-run) dry=1; shift ;;
     -h | --help) usage; exit 0 ;;
@@ -133,13 +137,13 @@ done
 
 # Side builds: own package (app/build.gradle.kts). Their in-app updater still
 # fetches the released APK, which installs as the released app, not over this one.
-if ((side)); then
+if [[ -n $side ]]; then
   [[ $mode == release ]] || die "--side is for release builds"
-  export DSH_SIDE_BUILD=1
+  export DSH_SIDE_BUILD=1 DSH_SIDE_SUFFIX=".$side"
 else
-  unset DSH_SIDE_BUILD
+  unset DSH_SIDE_BUILD DSH_SIDE_SUFFIX
 fi
-echo "dsh-go $name ($code, $when) · $mode · ${flavors[*]}$( ((beta)) && echo ' · beta channel')$( ((side)) && echo ' · side (dsh_app.test)')"
+echo "dsh-go $name ($code, $when) · $mode · ${flavors[*]}$( ((beta)) && echo ' · beta channel')${side:+ · side (dsh_app.$side)}"
 if ((dry)); then
   for c in "${commands[@]}"; do echo "(cd app && ${c% })"; done
   ((keep_daemon)) || echo "(cd app/android && ./gradlew --stop)"
@@ -225,6 +229,9 @@ for i in "${!flavors[@]}"; do
     badge=$("$aapt2" dump badging "$apk" 2>/dev/null | sed -n '/^package:/p' || true)
     [[ $badge == *"versionCode='$code'"* && $badge == *"versionName='$name'"* ]] ||
       die "$f: APK says ${badge:-nothing}; expected versionName '$name' versionCode '$code'"
+    if [[ -n $side && $badge != *"name='io.github.ccch1mneyyy.dsh_app.$side'"* ]]; then
+      die "$f: APK package does not match --side=$side: ${badge:-nothing}"
+    fi
   fi
   built+=("$apk")
 done

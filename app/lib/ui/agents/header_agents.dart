@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/agents_state.dart';
+import '../../state/collaboration_state.dart';
 import '../../state/sessions_state.dart';
 import '../common/fluid_bits.dart';
 import '../common/status_dot.dart';
@@ -77,14 +78,100 @@ class HeaderTrailingSlot extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final current = ref.watch(_currentAgentsProvider);
     final agents = current?.$2;
-    final key = agents == null ? null : HeaderAgentsKey(sessionId: current!.$1, agents: agents);
+    final sessionId = current?.$1;
+    final key = agents == null ? null : HeaderAgentsKey(sessionId: sessionId!, agents: agents);
     final showsKey = agents != null && (agents.hasTeam || agents.children > 0);
+    final collabBoard = !showsKey && sessionId != null && !(agents?.isChild ?? false) &&
+            ref.exists(collaborationBoardProvider(sessionId))
+        ? ref.watch(collaborationBoardProvider(sessionId)).value
+        : null;
+    final collabTasks = collabBoard?.tasks ?? const [];
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (showsKey) ...[const SizedBox(width: gap), key!],
+        if (!showsKey && sessionId != null && collabTasks.isNotEmpty) ...[
+          const SizedBox(width: gap),
+          _HeaderCollabKey(
+            sessionId: sessionId,
+            taskCount: collabTasks.length,
+            running: collabTasks.any((t) => t.status == 'running'),
+          ),
+        ],
         if (trailing case final trailing? when !(agents?.isChild ?? false)) ...[const SizedBox(width: gap), trailing],
       ],
+    );
+  }
+}
+
+class _HeaderCollabKey extends StatelessWidget {
+  const _HeaderCollabKey({
+    required this.sessionId,
+    required this.taskCount,
+    required this.running,
+  });
+
+  final String sessionId;
+  final int taskCount;
+  final bool running;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final label = l10n.collabHeaderTasksCount(taskCount);
+    final mark = SizedBox.square(
+      dimension: HeaderAgentsKey.glyph,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Center(child: Icon(AppIcons.team, size: HeaderAgentsKey.glyph, color: theme.colorScheme.onSurface)),
+          Positioned(
+            top: -2,
+            right: -3,
+            child: AnimatedOpacity(
+              opacity: running ? 1 : 0,
+              duration: AppMotion.of(context, AppMotion.quick),
+              child: TickerMode(
+                enabled: running,
+                child: const StatusDot(tone: StatusTone.busy, size: 7),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: GlassSurface(
+          key: const ValueKey('header-collab-tasks-key'),
+          tier: GlassTier.chrome,
+          stadium: true,
+          grouped: true,
+          onTap: () => Navigator.of(context).push(TeamPage.route(sessionId: sessionId, initialCollab: true)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: HeaderAgentsKey.height, minWidth: HeaderAgentsKey.height),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: HeaderAgentsKey.padding),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  mark,
+                  const SizedBox(width: 6),
+                  Text(
+                    '$taskCount',
+                    style: AppType.tabular(theme.textTheme.labelMedium!.copyWith(fontSize: 13, height: 1.2)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

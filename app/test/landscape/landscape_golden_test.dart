@@ -28,7 +28,8 @@ import '../chat/support/harness.dart' hide fakeConnection;
 import '../search/support.dart';
 import '../share/support.dart' show firstReply, shareChatState;
 import '../shell/adaptive/support.dart' hide useWindow;
-import '../shell/golden_harness.dart' show FakeCurrentSession, FakeRuntime, FakeSettings, goldenApp, runningStatus;
+import '../shell/golden_harness.dart'
+    show FakeCurrentSession, FakeRuntime, FakeSettings, goldenApp, loadGoldenBrandMark, runningStatus;
 import '../terminal/support.dart';
 import 'support.dart';
 
@@ -121,6 +122,7 @@ void main() {
     before: (tester) async {
       await tester.tap(find.byKey(const ValueKey('chat-menu')));
       await pumpFrames(tester, 8);
+      await loadGoldenBrandMark(tester);
     },
   );
   _golden(

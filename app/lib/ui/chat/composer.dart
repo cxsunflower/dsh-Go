@@ -67,6 +67,10 @@ class Composer extends StatefulWidget {
     this.hardwareEnterSends = false,
     this.sendWhenEmpty = false,
     this.emptySendLabel,
+    this.fieldKey,
+    this.sendKey,
+    this.onChanged,
+    this.readOnly = false,
   });
 
   final TextEditingController controller;
@@ -154,6 +158,18 @@ class Composer extends StatefulWidget {
   /// keyboard going down from the field losing focus.
   final double keyboardInset;
 
+  /// Optional key forwarded to the underlying [TextField].
+  final Key? fieldKey;
+
+  /// Optional key forwarded to the send/stop/mic action button.
+  final Key? sendKey;
+
+  /// Optional user-edit callback forwarded to the underlying [TextField].
+  final ValueChanged<String>? onChanged;
+
+  /// Disables text editing and sending while keeping the field and hint visible.
+  final bool readOnly;
+
   /// Editor lines for a page whose [pageContext] still carries the keyboard
   /// inset: six, or as many as fit in two fifths of the height above the
   /// keyboard at the current text size, never under two (two keep newlines
@@ -239,7 +255,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
   late Widget? _tray = widget.tray;
 
   void _send() {
-    if (!widget.connected || !widget.sessionReady || widget.busy) return;
+    if (widget.readOnly || !widget.connected || !widget.sessionReady || widget.busy) return;
     HapticFeedback.lightImpact();
     widget.onSend();
   }
@@ -272,7 +288,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
       if (event is KeyRepeatEvent) return KeyEventResult.handled;
       final draft = widget.controller.text.trim().isNotEmpty || widget.hasAttachments || widget.sendWhenEmpty;
       final dictating = widget.voice?.active ?? false;
-      if (draft && widget.connected && !widget.busy && !dictating) _send();
+      if (draft && !widget.readOnly && widget.connected && !widget.busy && !dictating) _send();
       return KeyEventResult.handled;
     }
     if (event is KeyRepeatEvent) return KeyEventResult.ignored;
@@ -315,6 +331,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
         oldWidget.controller != widget.controller ||
         oldWidget.focusNode != widget.focusNode ||
         oldWidget.busy != widget.busy ||
+        oldWidget.readOnly != widget.readOnly ||
         oldWidget.stopping != widget.stopping) {
       _lastEscape = null;
     }
@@ -407,7 +424,11 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
             final showStop = widget.running && empty && !dictating;
             final showMic = !dictating && !showStop && empty && !widget.busy && (voice?.available ?? false);
             final enabled =
-                !widget.busy && widget.connected && widget.sessionReady && (showStop || !empty || widget.sendWhenEmpty);
+                !widget.busy &&
+                !widget.readOnly &&
+                widget.connected &&
+                widget.sessionReady &&
+                (showStop || !empty || widget.sendWhenEmpty);
             final emptySend = empty && widget.sendWhenEmpty && !showStop && !showMic && !dictating;
             final waiting = widget.waiting || widget.waitHint != null;
             final hint = switch (phase) {
@@ -469,9 +490,11 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                 skipTraversal: true,
                 onKeyEvent: widget.onKeyEvent,
                 child: TextField(
+                  key: widget.fieldKey,
                   groupId: widget.groupId,
                   controller: widget.controller,
                   focusNode: widget.focusNode,
+                  onChanged: widget.onChanged,
                   contentInsertionConfiguration: switch (widget.onContentInserted) {
                     final onInserted? => ContentInsertionConfiguration(
                       onContentInserted: onInserted,
@@ -479,7 +502,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                     ),
                     null => null,
                   },
-                  readOnly: dictating || phase == VoicePhase.starting,
+                  readOnly: widget.readOnly || dictating || phase == VoicePhase.starting,
                   minLines: 1,
                   maxLines: widget.maxLines,
                   keyboardType: TextInputType.multiline,
@@ -507,6 +530,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
               ),
             );
             final sendKey = _SendButton(
+              key: widget.sendKey,
               mode: mode,
               busy: keyBusy,
               quiet: (showStop && waiting && !widget.stopping) || emptySend,
@@ -831,6 +855,7 @@ enum _KeyMode {
 /// 禁用时是 onSurface 12% 的底。
 class _SendButton extends StatefulWidget {
   const _SendButton({
+    super.key,
     required this.mode,
     required this.busy,
     required this.enabled,

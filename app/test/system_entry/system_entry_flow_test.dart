@@ -8,19 +8,23 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dsh_app/links/app_links.dart';
+import 'package:dsh_app/state/agent_conversations_state.dart';
 import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/chat_state.dart';
+import 'package:dsh_app/state/compose_inbox.dart';
 import 'package:dsh_app/state/draft_store.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/ui_mode_state.dart';
 import 'package:dsh_app/state/voice_state.dart';
+import 'package:dsh_app/ui/agents/agent_launch_sheet.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
 import 'package:dsh_app/ui/chat/widgets/attachments.dart';
 import 'package:dsh_app/ui/common/discard_guard.dart';
 import 'package:dsh_app/ui/shell/system_entry_host.dart';
 import 'package:dsh_app/ui/web/web_home.dart';
+import 'package:dsh_client/dsh_client.dart' show AgentConversationAgent;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -518,17 +522,74 @@ void main() {
     await _unmount(tester);
   });
 
-  testWidgets('新对话 from the launcher or the tile: an empty, focused composer', (tester) async {
+  Future<ProviderContainer> openShortcutChooser(WidgetTester tester, {bool legacy = false, String? sessionDraft}) async {
     natives(tester);
-    final container = await _pump(tester, ChatHarness(session: 's1', states: {'s1': const ChatState(loading: false)}));
+    final container = await _pump(
+      tester,
+      ChatHarness(
+        session: 's1',
+        states: {'s1': const ChatState(loading: false)},
+        extra: [
+          agentConversationCatalogProvider.overrideWith(
+            (_) => legacy ? null : const [AgentConversationAgent(id: 'dsh'), AgentConversationAgent(id: 'codex')],
+          ),
+        ],
+      ),
+    );
+    if (sessionDraft != null) {
+      await tester.enterText(find.descendant(of: find.byType(Composer), matching: find.byType(TextField)), sessionDraft);
+      await pumpFrames(tester);
+    }
     await _entries.push({'kind': 'new'});
     await pumpFrames(tester);
-    expect(container.read(currentSessionProvider), isNull);
-    expect(_composerText(tester), isEmpty);
-    expect(_composerFocused(tester), isTrue);
-    expect(_voice.calls, isEmpty);
-    await _unmount(tester);
-  });
+    expect(find.byKey(AgentLaunchSheet.sheetKey), findsOneWidget);
+    expect(container.read(currentSessionProvider), 's1');
+    return container;
+  }
+
+  for (final legacy in [false, true]) {
+    testWidgets('launcher or tile keeps the chat until DSH opens a blank, focused composer (legacy: $legacy)', (
+      tester,
+    ) async {
+      final container = await openShortcutChooser(tester, legacy: legacy);
+      final dsh = legacy ? AgentLaunchSheet.fallbackNativeButtonKey : AgentLaunchSheet.agentTileKey('dsh');
+      await tester.tap(find.byKey(dsh));
+      await pumpFrames(tester);
+
+      expect(find.byKey(AgentLaunchSheet.sheetKey), findsNothing);
+      expect(container.read(currentSessionProvider), isNull);
+      if (!legacy) expect(activeNativeDraftTab(container.read(agentWorkbenchProvider)), isNotNull);
+      expect(_composerText(tester), isEmpty);
+      expect(_composerFocused(tester), isTrue);
+      expect(_voice.calls, isEmpty);
+      await _unmount(tester);
+    });
+  }
+
+  for (final external in [false, true]) {
+    testWidgets('shortcut preserves the native session and drafts on ${external ? "external pick" : "dismissal"}', (
+      tester,
+    ) async {
+      final container = await openShortcutChooser(tester, sessionDraft: 'existing session draft');
+      final previousAgent = container.read(agentWorkbenchProvider).activeTab?.agent;
+      container.read(draftStoreProvider.notifier).save('new', 'saved native draft', const []);
+      if (external) {
+        await tester.tap(find.byKey(AgentLaunchSheet.agentTileKey('codex')));
+      } else {
+        await tester.binding.handlePopRoute();
+      }
+      await pumpFrames(tester);
+
+      expect(find.byKey(AgentLaunchSheet.sheetKey), findsNothing);
+      expect(container.read(agentWorkbenchProvider).activeTab?.agent, external ? 'codex' : previousAgent);
+      expect(container.read(currentSessionProvider), 's1');
+      expect(container.read(composeInboxProvider), isEmpty);
+      final drafts = container.read(draftStoreProvider).drafts;
+      expect(drafts['s1']?.text, 'existing session draft');
+      expect(drafts['new']?.text, 'saved native draft');
+      await _unmount(tester);
+    });
+  }
 
   group('Siri navigation permission', () {
     Future<Map<String, Object?>> afterAnswer(

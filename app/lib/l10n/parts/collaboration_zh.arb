@@ -1,0 +1,214 @@
+{
+  "collabTab": "协作",
+  "collabTitle": "多智能体协作",
+  "collabSubtitle": "统一调度当前主机可用的协作智能体",
+  "collabAgentsAvailable": "可用智能体",
+  "collabAllAgents": "全部",
+  "collabAgentDsh": "DSH",
+  "collabAgentCodex": "Codex",
+  "collabAgentAntigravity": "Antigravity",
+  "collabAgentClaude": "Claude Code",
+  "collabAgentGeminiCli": "Gemini CLI",
+  "collabAgentOpenCode": "OpenCode",
+  "collabNewTask": "新建任务",
+  "collabLeadGoal": "交给 Lead 分解",
+  "collabRefresh": "刷新协作板",
+  "collabNoTasks": "还没有协作任务",
+  "collabNoTasksHint": "直接新建任务指派给可用智能体，或把目标交给 DSH Lead 自动拆解。",
+  "collabBoardReadFailed": "没能读取协作板",
+  "collabNativeTeamOffHint": "原生智能体团队插件未开启，仍可直接使用混合协作板。",
+  "collabStatusPending": "待开始",
+  "collabStatusRunning": "运行中",
+  "collabStatusCompleted": "已完成",
+  "collabStatusFailed": "失败",
+  "collabStatusCancelled": "已取消",
+  "collabStatusUnknown": "未知",
+  "collabWritable": "可写",
+  "collabReadOnly": "只读",
+  "collabModeCodexReadOnly": "只读模式",
+  "collabModeClaudePlan": "Plan 模式",
+  "collabModeAntigravityPlanSandbox": "Plan · 沙箱",
+  "collabWritableWorktree": "允许修改工作区",
+  "collabWritableWorktreeHint": "关闭时为只读分析或审查；开启后该任务可在独立工作树写入改动。",
+  "collabSourceWorktree": "上游工作树参考",
+  "collabSourceWorktreeNone": "不引用上游任务",
+  "collabSourceWorktreeTag": "参考 {taskId}",
+  "@collabSourceWorktreeTag": {
+    "placeholders": {
+      "taskId": {
+        "type": "String"
+      }
+    }
+  },
+  "collabTaskTitle": "任务标题",
+  "collabTaskTitleHint": "例如：审查登录防抖改动并检查边界情况",
+  "collabTaskDescription": "任务说明",
+  "collabTaskDescriptionHint": "写清楚目标、约束、验证方式或交接上下文",
+  "collabTaskAgent": "执行智能体",
+  "collabTaskDependencies": "前置依赖",
+  "collabTaskDependenciesNone": "暂无其他任务可设为依赖",
+  "collabTaskBlockedBy": "等待 {deps}",
+  "@collabTaskBlockedBy": {
+    "placeholders": {
+      "deps": {
+        "type": "String"
+      }
+    }
+  },
+  "collabCreateSubmit": "创建并派发",
+  "collabCreating": "正在创建…",
+  "collabCreateFailed": "没能创建任务：{error}",
+  "@collabCreateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "collabTitleRequired": "请填写任务标题",
+  "collabGoalSheetTitle": "交给 DSH Lead 拆解目标",
+  "collabGoalSheetHint": "描述最终目标与验收标准，DSH Lead 会调用团队主机工具自动拆解并派发任务。",
+  "collabGoalFieldLabel": "协作目标",
+  "collabGoalFieldHint": "例如：实现接口改动、审查 diff 并补齐组件测试",
+  "collabGoalPreferredAgents": "优先参与的智能体（可选）",
+  "collabGoalSend": "发送给 Lead",
+  "collabGoalSending": "正在发送…",
+  "collabGoalSent": "已将目标发送给 DSH Lead",
+  "collabGoalOpenLead": "前往对话",
+  "collabGoalFailed": "没能发送目标：{error}",
+  "@collabGoalFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "collabGoalRequired": "请填写目标内容",
+  "collabCompleteTask": "标记完成",
+  "collabCancelTask": "取消任务",
+  "collabCancelTaskConfirm": "取消任务「{title}」？",
+  "@collabCancelTaskConfirm": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "collabCancelTaskConfirmBody": "运行中的任务会被中止，已产生的记录会保留。",
+  "collabUpdateFailed": "操作失败：{error}",
+  "@collabUpdateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "collabTaskResult": "结果",
+  "collabTaskError": "错误",
+  "collabTaskWorktree": "工作目录",
+  "collabOpenChildSession": "打开子代理对话",
+  "collabOpenWorkspace": "进入工作区",
+  "collabTaskDetails": "任务详情",
+  "collabNoSessionYet": "子代理会话尚未就绪",
+  "collabViewTranscript": "对话记录",
+  "collabViewTerminal": "终端",
+  "collabTranscriptLoadFailed": "没能读取记录",
+  "collabTranscriptTool": "工具",
+  "collabTranscriptToolResult": "工具结果",
+  "collabTranscriptNotReady": "原生记录尚未生成，可先在实时终端查看输出与交互。",
+  "collabOpenLiveTerminal": "打开实时终端",
+  "collabRunningTerminalHint": "需要确认提示或查看实时输出时，切换到终端直接操作。",
+  "collabComposerClaudeHint": "向 Claude Code 终端发送输入…",
+  "collabComposerCodexHint": "向 Codex 终端发送输入…",
+  "collabComposerAntigravityHint": "向 Antigravity 终端发送输入…",
+  "collabComposerGenericHint": "向任务终端发送输入…",
+  "collabComposerReadOnlyHint": "当前为只读状态，接管终端后可继续输入",
+  "collabComposerEndedHint": "终端进程已结束",
+  "collabComposerUnavailableHint": "该任务尚未关联终端",
+  "collabComposerSend": "发送",
+  "collabTerminalNoId": "此任务还没有分配共享终端",
+  "collabTerminalLive": "实时控制",
+  "collabTerminalReadOnlyLock": "只读锁定",
+  "collabTerminalUnlockInput": "恢复输入",
+  "collabTerminalLockInput": "锁定只读",
+  "collabTerminalOtherController": "另一端正在控制输入",
+  "collabTerminalTakeControl": "接管输入",
+  "collabRunningTasksCount": "{count} 项进行中",
+  "@collabRunningTasksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "collabIdleSummary": "当前没有运行中的任务",
+  "collabStatsAgents": "智能体",
+  "collabStatsTasks": "任务",
+  "collabStatsDone": "已完成",
+  "collabViewModeList": "状态列表",
+  "collabViewModeDag": "依赖编排",
+  "collabDagStageTitle": "阶段 {stage}",
+  "@collabDagStageTitle": {
+    "placeholders": {
+      "stage": {
+        "type": "int"
+      }
+    }
+  },
+  "collabDagRootStage": "起点任务",
+  "collabDagDepsReady": "依赖已就绪（{done}/{total}）",
+  "@collabDagDepsReady": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "collabDagDepsWaiting": "等待前置（{done}/{total}）",
+  "@collabDagDepsWaiting": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "collabLeadReportTitle": "{agent} 协作回报",
+  "@collabLeadReportTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "collabLeadReportViewTranscript": "查看智能体记录",
+  "collabLeadReportHideTranscript": "收起记录",
+  "collabLeadReportOpenWorkspace": "打开智能体页面",
+  "collabLeadReportOpenBoard": "打开协作板",
+  "collabLeadReportTranscriptEmpty": "该任务暂无可展示的对话记录。",
+  "collabLeadReportExpandSummary": "展开完整回报",
+  "collabLeadReportCollapseSummary": "收起回报",
+  "collabHeaderTasksCount": "{count} 项协作任务",
+  "@collabHeaderTasksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "collabOpenLeadChat": "回到 Lead 对话",
+  "collabDetailTranscriptSection": "智能体对话记录",
+  "collabDetailTranscriptCount": "{count} 条记录",
+  "@collabDetailTranscriptCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "agentLaunchSheetTitle": "选择智能体",
+  "agentLaunchAgentsSection": "智能体",
+  "agentLaunchSurfaceChat": "对话",
+  "agentLaunchSurfaceCli": "CLI",
+  "agentLaunchCliOnly": "仅限 CLI",
+  "agentLaunchChatOnly": "仅限对话",
+  "agentLaunchModelSection": "模型",
+  "agentLaunchModelHostDefault": "主机默认",
+  "agentLaunchModelConfigured": "主机默认：{model}",
+  "@agentLaunchModelConfigured": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchStartAction": "开始对话",
+  "agentLaunchStartWithAgent": "使用 {agent} 开始",
+  "@agentLaunchStartWithAgent": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentLaunchLoading": "正在读取可用智能体…",
+  "agentLaunchLoadFailed": "没能读取可用智能体",
+  "agentLaunchNoAgents": "当前主机没有可用的外部智能体",
+  "agentLaunchUseNativeDsh": "继续使用原生 DSH 新对话",
+  "agentLaunchDshPresetsHint": "DSH 原生预设与权限可在新对话页继续调整",
+  "agentLaunchHomePickerLabel": "切换智能体",
+  "agentLaunchHomePickerMore": "更多",
+  "agentLaunchWorkspaceDefault": "主机默认目录"
+}

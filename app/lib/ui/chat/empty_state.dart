@@ -152,6 +152,7 @@ class ChatEmptyState extends StatelessWidget {
     this.suggestions = defaultSuggestions,
     this.workspace,
     this.onWorkspace,
+    this.agentPicker,
     this.options,
     this.tips,
     this.tipStart,
@@ -181,6 +182,9 @@ class ChatEmptyState extends StatelessWidget {
 
   /// Switches [workspace].
   final VoidCallback? onWorkspace;
+
+  /// First-entry agent picker shown on multi-agent hosts (null on legacy hosts).
+  final Widget? agentPicker;
 
   /// The new conversation's options (folder, preset, permissions), one row of
   /// quiet chips under the workspace chip. Shown only while connected.
@@ -313,6 +317,10 @@ class ChatEmptyState extends StatelessWidget {
                     child: AnimatedSwitcher(duration: AppMotion.of(context, AppMotion.quick), child: slot),
                   ),
                 ),
+              ],
+              if (connected && agentPicker != null) ...[
+                const SizedBox(height: optionsGap),
+                enter(Center(child: agentPicker!)),
               ],
               if (connected && options != null) ...[
                 const SizedBox(height: optionsGap),

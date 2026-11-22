@@ -26,6 +26,11 @@ import { createPluginConfig, pluginConfigUnavailable } from "./plugin-config.js"
 import { injectPromiseWithResolvers } from "./web-promise.js";
 import { createSessionDeletion, sessionDeletionUnavailable } from "./session-deletion.js";
 import { createSpeechRoutes } from "./speech.js";
+import { createAgentAdapters } from "./agent-conversations/adapters.js";
+import { createAgentConversations } from "./agent-conversations/service.js";
+import { createAgentConversationRoutes } from "./agent-conversations/routes.js";
+import { createCollaborationBoard } from "./collaboration/board.js";
+import { createCollaborationRoutes, registerCollaborationTools } from "./collaboration/routes.js";
 import { createCompanionRoutes } from "./companion/routes.js";
 import { createCompanionPromptContext, FULL_PRESET } from './companion/prompt-context.js';
 import { createCompanionStore } from "./companion/store.js";
@@ -281,6 +286,11 @@ export function apply(ctx, config) {
   const native = new NativeCore(ctx, effectiveLimits(options.native), VERSION);
   ctx.effect(() => () => native.dispose(), "dsh-go-bridge: native core");
   ctx.provide("dshGo", native.service);
+  const collaboration = createCollaborationBoard(ctx, undefined, id => conversations.vendorEnabled(id));
+  ctx.effect(() => () => collaboration.dispose(), "dsh-go-bridge: collaboration board");
+  const conversations = createAgentConversations(ctx, createAgentAdapters(ctx), collaboration);
+  ctx.effect(() => () => conversations.dispose(), "dsh-go-bridge: agent conversations");
+  ctx.inject(["tools"], toolCtx => registerCollaborationTools(toolCtx, collaboration));
   let companionRecall;
   const companionPrompt = createCompanionPromptContext({
     isCurrent: agent => ctx.get('agents')?.get(agent.id) === agent &&
@@ -395,6 +405,8 @@ export function apply(ctx, config) {
     };
 
     const nativeRoutes = createNativeRoutes(native);
+    const collaborationRoutes = createCollaborationRoutes(collaboration, { readBody, send });
+    const conversationRoutes = createAgentConversationRoutes(conversations, { readBody, send });
     pluginConfig = createPluginConfig(webCtx, { readBody, send });
     const sessionDeletion = createSessionDeletion(webCtx, { readBody, send });
     const speechRoutes = createSpeechRoutes(webCtx, { send, fetch: options.speech?.fetch, apiKeyEnv: options.speech?.apiKeyEnv });
@@ -418,6 +430,8 @@ export function apply(ctx, config) {
       if (rejection !== undefined) return send(res, rejection, rejection === 503 && (sessionDeletionUnavailable(req) || pluginConfigUnavailable(req)) || STATUS_CODES[rejection]);
       const url = new URL(req.url ?? "/", "http://dsh-go.invalid");
       const path = url.pathname;
+      if (path.startsWith(PREFIX + "/v1/agent-conversations") && await conversationRoutes(req, res, url)) return;
+      if (path.startsWith(PREFIX + "/v1/collaboration") && await collaborationRoutes(req, res, url)) return;
       if (await sessionDeletion.handle(req, res, path)) return;
       if (await pluginConfig.handle(req, res, path)) return;
       if (await speechRoutes.handle(req, res, path)) return;
@@ -425,7 +439,9 @@ export function apply(ctx, config) {
       if (path.startsWith(`${PREFIX}/v1/`) && await nativeRoutes.handle(req, res, path, url)) return;
       if (path === `${PREFIX}/v1/capabilities`) {
         if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: { code: "method-not-allowed", message: "method not allowed" } });
-        return send(res, 200, { v: 1, bridge: VERSION, capabilities: CAPABILITIES });
+        return send(res, 200, { v: 1, bridge: VERSION,
+          capabilities: [...CAPABILITIES, ...(collaboration.supported() ? ["collaboration"] : []),
+            ...(conversations.supported() ? ["agent-conversations"] : [])] });
       }
       if (path === `${PREFIX}/v1/inventory`) {
         if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: { code: "method-not-allowed", message: "method not allowed" } });

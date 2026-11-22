@@ -14,9 +14,17 @@ import 'sheet_dismissal.dart';
 /// button-only and standalone headers keep the close key. The title has
 /// mirrored insets when no trailing controls remain.
 class SheetTitleBar extends StatelessWidget {
-  const SheetTitleBar(this.title, {super.key, this.onClose, this.actions = const [], this.maxLines = 1});
+  const SheetTitleBar(
+    this.title, {
+    super.key,
+    this.leading,
+    this.onClose,
+    this.actions = const [],
+    this.maxLines = 1,
+  });
 
   final String title;
+  final Widget? leading;
   final List<Widget> actions;
 
   /// Defaults to popping the sheet's route.
@@ -64,6 +72,10 @@ class SheetTitleBar extends StatelessWidget {
             if (canGoBack) ...[
               key(SheetIconButton(icon: AppIcons.back, tooltip: l10n.commonBack, onPressed: sheet!.pop)),
               const SizedBox(width: 4),
+            ],
+            if (leading case final leading?) ...[
+              leading.withTopInset(wraps ? titleTop : 0),
+              const SizedBox(width: 10),
             ],
             Expanded(
               child: Semantics(

@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../runtime/runtime_state.dart';
+import '../../state/agent_conversations_state.dart';
 import '../../state/connection_state.dart';
 import '../../state/features_state.dart';
 import '../../state/models_state.dart' show modelSelectionScopeProvider;
@@ -99,7 +100,9 @@ String _readEffectivePermission(WidgetRef ref, PermissionState state) => effecti
 /// The preset and permission items appear once the Host has said what it
 /// offers, and only when there is a real choice.
 class NewChatOptions extends ConsumerWidget {
-  const NewChatOptions({super.key, this.folderLabel, this.onFolder});
+  const NewChatOptions({super.key, this.draftTabKey, this.folderLabel, this.onFolder});
+
+  final String? draftTabKey;
 
   /// The drawer-folder item, when there are folders.
   final String? folderLabel;
@@ -108,7 +111,7 @@ class NewChatOptions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final pending = ref.watch(pendingNewChatModesProvider);
+    final pending = ref.watch(draftNewChatModesProvider(draftTabKey));
 
     final presets = newChatPresets(ref.watch(agentPresetsProvider).value);
     final fallbackPreset = defaultPreset(presets);
@@ -175,7 +178,11 @@ class NewChatOptions extends ConsumerWidget {
   /// and still no session.
   static bool Function() _owner(WidgetRef ref) {
     final scope = ref.read(modelSelectionScopeProvider);
-    return () => identical(ref.read(modelSelectionScopeProvider), scope) && ref.read(currentSessionProvider) == null;
+    final tabKey = ref.read(agentWorkbenchProvider).activeKey;
+    return () =>
+        identical(ref.read(modelSelectionScopeProvider), scope) &&
+        ref.read(agentWorkbenchProvider).activeKey == tabKey &&
+        ref.read(currentSessionProvider) == null;
   }
 
   Future<void> _pickPreset(BuildContext context, WidgetRef ref) async {
@@ -183,7 +190,7 @@ class NewChatOptions extends ConsumerWidget {
     final presets = newChatPresets(ref.read(agentPresetsProvider).value);
     final fallback = defaultPreset(presets);
     if (presets.isEmpty || fallback == null) return;
-    final selected = ref.read(pendingNewChatModesProvider).preset ?? fallback.id;
+    final selected = ref.read(draftNewChatModesProvider(draftTabKey)).preset ?? fallback.id;
     final pick = await showAppSheet<String>(
       context,
       isScrollControlled: true,
@@ -205,7 +212,7 @@ class NewChatOptions extends ConsumerWidget {
     );
     // The options may be gone by now (a session opened): `ref` with them.
     if (pick == null || !context.mounted || !current()) return;
-    ref.read(pendingNewChatModesProvider.notifier).selectPreset(pick == fallback.id ? null : pick);
+    ref.read(draftNewChatModesProvider(draftTabKey).notifier).selectPreset(pick == fallback.id ? null : pick);
   }
 
   Future<void> _pickPermission(BuildContext context, WidgetRef ref) async {
@@ -213,7 +220,7 @@ class NewChatOptions extends ConsumerWidget {
     final state = ref.read(permissionStateProvider(null)).value;
     if (state == null || state.options.isEmpty) return;
     final fallback = _readEffectivePermission(ref, state);
-    final selected = ref.read(pendingNewChatModesProvider).permission ?? fallback;
+    final selected = ref.read(draftNewChatModesProvider(draftTabKey)).permission ?? fallback;
     final pick = await showAppSheet<String>(
       context,
       isScrollControlled: true,
@@ -238,7 +245,7 @@ class NewChatOptions extends ConsumerWidget {
     // Full access and auto review ask once, as on the 权限 page.
     if (pick != fallback && !await confirmPermission(context, pick)) return;
     if (!context.mounted || !current()) return;
-    ref.read(pendingNewChatModesProvider.notifier).selectPermission(pick == fallback ? null : pick);
+    ref.read(draftNewChatModesProvider(draftTabKey).notifier).selectPermission(pick == fallback ? null : pick);
   }
 }
 

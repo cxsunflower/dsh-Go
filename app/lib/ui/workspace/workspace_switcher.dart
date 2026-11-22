@@ -4,6 +4,7 @@
 // 「管理工作区」. Picking one filters the drawer and new conversations start
 // there (official sidebar: `dsh-client-ui-workspace`).
 
+import 'package:dsh_client/dsh_client.dart' show Workspace;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -100,16 +101,22 @@ class WorkspaceSwitcher extends ConsumerWidget {
 enum _SheetAction { add, manage }
 
 /// 「工作区」: 全部对话, the host's workspaces, 「添加工作区」, 「管理工作区」.
-Future<void> showWorkspaceSheet(BuildContext context, {required VoidCallback onManage}) async {
+Future<void> showWorkspaceSheet(
+  BuildContext context, {
+  required VoidCallback onManage,
+  String? draftWorkspaceId,
+  ValueChanged<Workspace?>? onDraftPick,
+}) async {
   final action = await showAppSheet<_SheetAction>(
     context,
     isScrollControlled: true,
-    builder: (_) => const WorkspaceSheet(),
+    builder: (_) => WorkspaceSheet(draftWorkspaceId: draftWorkspaceId, onDraftPick: onDraftPick),
   );
   if (!context.mounted) return;
   switch (action) {
     case _SheetAction.add:
-      await addWorkspace(context);
+      final added = await addWorkspace(context);
+      if (added != null && context.mounted) onDraftPick?.call(added);
     case _SheetAction.manage:
       onManage();
     case null:
@@ -118,21 +125,25 @@ Future<void> showWorkspaceSheet(BuildContext context, {required VoidCallback onM
 }
 
 class WorkspaceSheet extends ConsumerWidget {
-  const WorkspaceSheet({super.key});
+  const WorkspaceSheet({super.key, this.draftWorkspaceId, this.onDraftPick});
+
+  final String? draftWorkspaceId;
+  final ValueChanged<Workspace?>? onDraftPick;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final workspaces = ref.watch(workspacesProvider.select((s) => s.workspaces));
     final sections = ref.watch(workspaceSectionsProvider);
-    final selected = ref.watch(selectedWorkspaceProvider)?.workspaceId;
+    final selected = onDraftPick == null ? ref.watch(selectedWorkspaceProvider)?.workspaceId : draftWorkspaceId;
     final counts = ref.watch(workspaceCountsProvider);
     final total = ref.watch(sessionsProvider.select((s) => s.value?.length ?? 0));
     final local = ref.watch(activeConnectionProvider.select((c) => c.value?.isLocal ?? true));
     final prefs = ref.read(workspacePrefsProvider.notifier);
 
-    void pick(String? id) {
-      prefs.select(id);
+    void pick(Workspace? workspace) {
+      prefs.select(workspace?.workspaceId);
+      onDraftPick?.call(workspace);
       Navigator.of(context).pop();
     }
 
@@ -171,7 +182,7 @@ class WorkspaceSheet extends ConsumerWidget {
                         subtitle: displayPath(w.path, local: local),
                         count: counts[w.workspaceId] ?? 0,
                         selected: selected == w.workspaceId,
-                        onTap: () => pick(w.workspaceId),
+                        onTap: () => pick(w),
                         onLongPress: () => showWorkspaceActions(context, w),
                       ),
                   ],

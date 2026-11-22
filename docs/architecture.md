@@ -365,6 +365,8 @@ UI 输入 ─> ChatController.send() ─> DshClient.prompt(sessionId, text)
 | 路由家族 | 提供 | 消费方 |
 |---|---|---|
 | `/capabilities` `/inventory` `/occupancy` | 能力协商、boot/桥版本、卸载占位表 | `dsh_client/src/dsh_go_api.dart`、`client_inventory_api.dart` |
+| `/collaboration`、`/collaboration/transcript` | 当前主对话的混合任务板、依赖派工与成员输出。外部成员复用该主对话的 `terminal/attach` | `collaboration_api.dart`、原生智能体团队页 |
+| `/agent-conversations/catalog`、`/agent-conversations`、`/agent-conversations/transcript` | 查询当前主机的 Agent 和模型、按工作目录查找历史、启动或恢复独立对话、读取原生消息。客户端按不透明对话 ID 恢复，通过主机返回的 ownerSessionId 和 terminalId 接入同一 PTY。旧主机缺少 catalog 时保留原生对话入口 | `agent_conversations_api.dart`、新对话与侧栏 |
 | `/contributions` `/views/...` `/invoke` `/assets/...` | 原生插件协议 v1（清单/视图/调用/资源） | `plugins/native/`、`state/plugins_state.dart` |
 | WS `/stream`、`/media/...`、`/files/{id}/upload` / `complete` | 插件流、媒体、文件选择 | `ClientNativeBridge` |
 | `/plugin-config`（含 `/{entryId}`） | 插件配置编辑（含安全字段路径 `error.path`） | `plugin_config_state.dart` |

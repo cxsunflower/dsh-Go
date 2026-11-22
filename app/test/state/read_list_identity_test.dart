@@ -2,6 +2,7 @@ import 'package:dsh_app/remote/secret_store.dart';
 import 'package:dsh_app/runtime/runtime_bridge.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/account_state.dart';
+import 'package:dsh_app/state/agent_launch_profiles.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/read_list_epoch.dart';
@@ -12,6 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../plugins/support/fake_plugin_host.dart';
 import 'read_list_refresh_test.dart' show SwitchConnection, switchConnectionProvider;
@@ -96,10 +99,12 @@ void main() {
       hostsProvider.overrideWith(() => hosts),
     ]);
     expect(c.read(readListIdentityProvider), isNull);
+    expect(c.read(verifiedHostPreferenceIdentityProvider), isNull);
     hosts.set(const HostsState(loaded: true));
     expect(c.read(readListIdentityProvider), isNull);
     hosts.set(HostsState(loaded: true, ssh: [ssh.copyWith(hostKeyFingerprint: () => null)]));
     expect(c.read(readListIdentityProvider), isNull);
+    expect(c.read(verifiedHostPreferenceIdentityProvider), isNull);
     hosts.set(const HostsState(loaded: true, ssh: [ssh]));
     expect(c.read(readListIdentityProvider), isNotNull);
   });
@@ -111,6 +116,7 @@ void main() {
       hostsProvider.overrideWith(() => hosts),
     ]);
     final first = c.read(readListIdentityProvider)!;
+    final owner = c.read(verifiedHostPreferenceIdentityProvider)!;
     for (final changed in [
       ssh.copyWith(user: 'someone-else'),
       ssh.copyWith(launchCommand: 'dsh other-profile'),
@@ -119,9 +125,13 @@ void main() {
     ]) {
       hosts.set(HostsState(loaded: true, ssh: [changed]));
       expect(c.read(readListIdentityProvider), isNot(first));
+      expect(c.read(verifiedHostPreferenceIdentityProvider), isNot(owner));
     }
     hosts.set(HostsState(loaded: true, ssh: [ssh.copyWith(name: 'Renamed only')]));
     expect(c.read(readListIdentityProvider), first, reason: 'a label is not the source');
+    hosts.set(HostsState(loaded: true, ssh: [ssh.copyWith(auth: SshAuthMethod.privateKey, compression: false)]));
+    c.read(readListCredentialEpochProvider.notifier).advance();
+    expect(c.read(verifiedHostPreferenceIdentityProvider), owner);
   });
 
   test('SSH resolved cwd is preserved only for its exact config across client loss', () async {
@@ -141,10 +151,12 @@ void main() {
     addTearDown(c.dispose);
     final first = c.read(readListIdentityProvider);
     expect(first, isNotNull);
+    final owner = c.read(verifiedHostPreferenceIdentityProvider)!;
     c.read(switchConnectionProvider.notifier).set(null);
     expect(c.read(readListIdentityProvider), first);
     c.read(switchConnectionProvider.notifier).set(connection('/resolved/b'));
     expect(c.read(readListIdentityProvider), isNot(first));
+    expect(c.read(verifiedHostPreferenceIdentityProvider), owner);
     c.read(switchConnectionProvider.notifier).set(connection(null));
     expect(c.read(readListIdentityProvider), isNull, reason: 'configured cwd has no verified resolution');
     c.read(switchConnectionProvider.notifier).set(null);
@@ -185,15 +197,89 @@ void main() {
       runtime.set(RuntimeStatus(phase: phase, installedVersion: 'v1', token: 'new-token'));
       expect(c.read(readListIdentityProvider), first);
     }
+    final owner = c.read(verifiedHostPreferenceIdentityProvider)!;
     runtime.set(const RuntimeStatus(phase: RuntimePhase.running, installedVersion: 'v1', mode: EngineMode.safe));
     expect(c.read(readListIdentityProvider), isNot(first));
+    expect(c.read(verifiedHostPreferenceIdentityProvider), owner);
     runtime.set(const RuntimeStatus(phase: RuntimePhase.running, installedVersion: 'v2'));
     expect(c.read(readListIdentityProvider), isNot(first));
+    expect(c.read(verifiedHostPreferenceIdentityProvider), owner);
     runtime.set(const RuntimeStatus(phase: RuntimePhase.installing, installedVersion: 'v1'));
     expect(c.read(readListIdentityProvider), isNull);
+    expect(c.read(verifiedHostPreferenceIdentityProvider), isNull);
     runtime.set(running);
     expect(c.read(readListIdentityProvider), isNot(first), reason: 'same-version reinstall is a new root generation');
+    c.read(readListCredentialEpochProvider.notifier).advance();
+    expect(c.read(verifiedHostPreferenceIdentityProvider), owner);
   });
+
+  void useProfileStore() {
+    final previous = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+  }
+
+  ProviderContainer start(_Runtime runtime, String root) => container([
+    activeHostProvider.overrideWith(() => _Host(HostRef.local)),
+    localRuntimeProvider.overrideWith(() => runtime),
+    localReadListRootProvider.overrideWithValue(AsyncData(root)),
+    settingsProvider.overrideWith(_Settings.new),
+    accountProvider.overrideWith(_Account.new),
+  ]);
+
+  test('a profile saved after installation survives a fresh cache epoch and engine upgrade on the same root', () async {
+    useProfileStore();
+    final runtime = _Runtime(const RuntimeStatus(phase: RuntimePhase.installing));
+    final first = start(runtime, '/same-root');
+    expect(first.read(verifiedHostPreferenceIdentityProvider), isNull);
+    runtime.set(const RuntimeStatus(phase: RuntimePhase.running, installedVersion: 'v1'));
+    first.read(readListCredentialEpochProvider.notifier).advance();
+    const profile = AgentLaunchProfile(id: 'review', name: 'Reviewer', agent: 'dsh', preset: 'minimal');
+    await first.read(agentLaunchProfilesProvider.notifier).save(profile);
+    final originalDisplay = first.read(readListIdentityProvider)!;
+    first.dispose();
+
+    const upgraded = RuntimeStatus(phase: RuntimePhase.running, installedVersion: 'v2');
+    final restarted = start(_Runtime(upgraded), '/same-root');
+    expect(restarted.read(readListCredentialEpochProvider), 0);
+    expect(restarted.read(readListIdentityProvider), isNot(originalDisplay));
+    final restored = (await restarted.read(agentLaunchProfilesProvider.future)).single;
+    expect((restored.id, restored.name, restored.preset), ('review', 'Reviewer', 'minimal'));
+    expect(await start(_Runtime(upgraded), '/other-root').read(agentLaunchProfilesProvider.future), isEmpty);
+  });
+
+  for (final observedInstall in [false, true]) {
+    test('recovers v1 local install data only for the proven owner (observed install: $observedInstall)', () async {
+      useProfileStore();
+      const running = RuntimeStatus(phase: RuntimePhase.running, installedVersion: 'v1');
+      final runtime = _Runtime(observedInstall ? const RuntimeStatus(phase: RuntimePhase.installing) : running);
+      final original = start(runtime, '/same-root');
+      if (observedInstall) {
+        expect(original.read(readListIdentityProvider), isNull);
+        runtime.set(running);
+      }
+      original.read(readListCredentialEpochProvider.notifier).advance();
+      final oldDisplay = original.read(readListIdentityProvider)!;
+      final oldKey = ReadListIdentity.of(['local', 'local', oldDisplay.digest]);
+      final prefs = SharedPreferencesAsync();
+      await prefs.setString('agentLaunchProfiles.v1.${oldKey.digest}', '{"old":{"agent":"dsh","name":"Existing"}}');
+      original.dispose();
+
+      final restarted = start(_Runtime(running), '/same-root');
+      final account = restarted.read(accountProvider.notifier) as _Account;
+      account.set(
+        const AccountState(
+          phase: AccountPhase.signedIn,
+          profile: AccountProfile(id: 'another-user'),
+        ),
+      );
+      expect(await restarted.read(agentLaunchProfilesProvider.future), isEmpty);
+      expect(await prefs.getKeys(), hasLength(1));
+      account.set(const AccountState(phase: AccountPhase.signedOut));
+      expect((await restarted.read(agentLaunchProfilesProvider.future)).single.id, 'old');
+      expect((await prefs.getKeys()).where((k) => k.startsWith('agentLaunchProfiles.v2.')), hasLength(1));
+    });
+  }
 
   test('unresolved root/account is not assumed to be a local signed-out identity', () {
     final account = _Account();
@@ -207,21 +293,41 @@ void main() {
       accountProvider.overrideWith(() => account),
     ]);
     expect(c.read(readListIdentityProvider), isNotNull);
+    final signedOut = c.read(verifiedHostPreferenceIdentityProvider)!;
     account.set(const AccountState(phase: AccountPhase.unknown));
     expect(c.read(readListIdentityProvider), isNull);
+    expect(c.read(verifiedHostPreferenceIdentityProvider), isNull);
     account.set(const AccountState(phase: AccountPhase.signingIn));
     expect(c.read(readListIdentityProvider), isNull);
+    account.set(
+      const AccountState(
+        phase: AccountPhase.signedIn,
+        profile: AccountProfile(id: 'alice'),
+      ),
+    );
+    final alice = c.read(verifiedHostPreferenceIdentityProvider)!;
+    expect(alice, isNot(signedOut));
+    account.set(
+      const AccountState(
+        phase: AccountPhase.signedIn,
+        profile: AccountProfile(id: 'bob'),
+      ),
+    );
+    expect(c.read(verifiedHostPreferenceIdentityProvider), isNot(alice));
+    account.set(const AccountState(phase: AccountPhase.unsupported));
+    expect(c.read(verifiedHostPreferenceIdentityProvider), isNot(signedOut));
   });
 
   test('relay server/account/pinned device fingerprint all isolate snapshots', () async {
     RelayAccountState relay({
       String user = 'u',
+      String? provider,
       String key = 'key',
       String? version,
       RelayTrust trust = RelayTrust.pinned,
     }) => RelayAccountState(
       available: true,
-      user: RelayUser(id: user, displayName: 'User'),
+      user: RelayUser(id: user, displayName: 'User', provider: provider),
       hosts: [
         RelayHost(id: 'device', name: 'Device', online: true, fingerprint: key, trust: trust, harnessVersion: version),
       ],
@@ -236,19 +342,30 @@ void main() {
     expect(c.read(readListIdentityProvider), isNull);
     await c.read(relayAccountProvider.future);
     final first = c.read(readListIdentityProvider)!;
+    final owner = c.read(verifiedHostPreferenceIdentityProvider)!;
     server.set('https://relay-two.invalid');
     expect(c.read(readListIdentityProvider), isNot(first));
+    expect(c.read(verifiedHostPreferenceIdentityProvider), isNot(owner));
     server.set('https://relay-one.invalid');
     account.set(relay(user: 'another-account'));
     expect(c.read(readListIdentityProvider), isNot(first));
+    expect(c.read(verifiedHostPreferenceIdentityProvider), isNot(owner));
+    account.set(relay(provider: 'another-identity-provider'));
+    expect(c.read(verifiedHostPreferenceIdentityProvider), isNot(owner));
     account.set(relay(version: 'v2'));
     expect(c.read(readListIdentityProvider), isNot(first));
+    expect(c.read(verifiedHostPreferenceIdentityProvider), owner);
     account.set(relay(key: 'new-key'));
     expect(c.read(readListIdentityProvider), isNot(first));
+    expect(c.read(verifiedHostPreferenceIdentityProvider), isNot(owner));
     for (final trust in [RelayTrust.unknown, RelayTrust.unpinned, RelayTrust.keyChanged]) {
       account.set(relay(trust: trust));
       expect(c.read(readListIdentityProvider), isNull);
+      expect(c.read(verifiedHostPreferenceIdentityProvider), isNull);
     }
+    c.read(readListCredentialEpochProvider.notifier).advance();
+    account.set(relay());
+    expect(c.read(verifiedHostPreferenceIdentityProvider), owner);
   });
 
   test('unknown SSH local fallback and AsyncLoading previous client are not live proof', () async {
