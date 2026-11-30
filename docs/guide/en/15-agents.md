@@ -62,9 +62,11 @@ You can close the setup sheet while a CLI is installing, updating, or uninstalli
 
 Tap Copy under an external agent’s reply to copy the full Markdown, including lists and code blocks. To select a passage, open More and choose Select text. These actions also work on assistant replies in collaboration tasks.
 
+The first time you open an external chat or a member transcript, it shows the latest messages. Stay at the bottom to follow new output, or scroll up to keep your place. Tap the jump-to-bottom button to catch up. Switching to another conversation and back in the app restores your reading position. Tap a tool call or result summary to expand its contents. Errors show their reason immediately.
+
 Use Search chats at the top of the sidebar. In the search page, DSH searches native chat titles and messages. Switch to History to find conversations from all agents using the same keyword.
 
-Choose **Projects** in the sidebar and expand a workspace to see its conversations and drafts. When the host identifies a lead, its collaboration tasks appear under that conversation. Tap the bell to view **Activity**, then tap it again to return. The badge counts each conversation that needs your input or has an unread update once. Opening Activity preserves its unread state.
+Choose **Projects** in the sidebar and expand a workspace to see its conversations and drafts. When the host identifies a lead, its collaboration tasks appear under that conversation. The chat menu and sidebar bell count each conversation on the host that needs your input or has unread updates once. The pending and unread filters count conversations in the current workspace. Tap the bell to view **Activity**, then tap it again to return. Opening the list preserves unread status. Opening a conversation marks it as read. If a refresh fails, you can retry from Activity.
 
 When Codex CLI provides a public reasoning summary, tap the collapsed **Thinking** row in the touch transcript to read it.
 
@@ -84,7 +86,7 @@ Open the collaboration board on the Agent team page when your host offers it. Gi
 
 For example, assign an interface change to one member and a review to another. Enable writing for the first task and select it as the source worktree for the review. Each Git write task has its own worktree, so the reviewer can inspect uncommitted changes. Mark the first task complete to release its dependents. Write tasks in ordinary folders run in sequence.
 
-Use the orchestration view on the board to see task order and dependencies. New results from DSH subagents and external workers appear as summary cards in the lead's original conversation. When you reopen it, you can still read the summaries and use the cards to open the subagent chat or view the external task output.
+Use the orchestration view on the board to see task order and dependencies. When you filter by agent, stage numbers still reflect the whole graph, and cards show the names of prerequisite tasks. New results from DSH subagents and external workers appear as summary cards in the lead's original conversation. Tap **Copy report** to copy the full redacted report, even when the card is collapsed. When you reopen the conversation, you can still read the summaries and use the cards to open the subagent chat or view the external task output.
 
 Open workspace cleanup on the collaboration board to preview and select task worktrees for removal. The host rechecks whether a task is active, whether another task is using the worktree, and whether it contains local changes. You can still read conversation history and task results after cleanup. Use GitHub work to link an issue or pull request to a workspace, open the link, or start a chat with the reference.
 
