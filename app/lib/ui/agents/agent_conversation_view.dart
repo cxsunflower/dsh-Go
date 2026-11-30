@@ -42,6 +42,7 @@ import '../common/app_sheet.dart';
 import '../common/side_insets.dart';
 import '../common/status_dot.dart';
 import '../shell/drawer/agent_sidebar_widgets.dart' show agentConversationDisplayTitle, isDshAgentId;
+import '../shell/drawer/activity_count_badge.dart' show ExternalDrawerMenuButton;
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'agent_brand_mark.dart';
@@ -753,7 +754,7 @@ class _AgentConversationHeader extends StatelessWidget {
                 final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
                 final compactLayout = rowWidth < 360 || (rowWidth - 50) < 320 * textScale;
                 final gap = compactLayout ? 6.0 : AppSpace.sm;
-                final lead = onOpenDrawer != null ? 42.0 + gap : 0.0;
+                final lead = onOpenDrawer != null ? ExternalDrawerMenuButton.size + gap : 0.0;
                 final trailing =
                     (hasResumeButton
                         ? gap + 96.0
@@ -881,19 +882,9 @@ class _AgentConversationHeader extends StatelessWidget {
 
                 final drawerButton = onOpenDrawer == null
                     ? null
-                    : SizedBox.square(
-                        dimension: 42,
-                        child: GlassSurface(
-                          key: AgentConversationView.drawerButtonKey,
-                          tier: GlassTier.chrome,
-                          circle: true,
-                          grouped: true,
-                          onTap: onOpenDrawer,
-                          child: Tooltip(
-                            message: l10n.agentConvOpenDrawer,
-                            child: Center(child: Icon(AppIcons.menu, size: 20, color: colors.onSurface)),
-                          ),
-                        ),
+                    : ExternalDrawerMenuButton(
+                        key: AgentConversationView.drawerButtonKey,
+                        onOpenDrawer: onOpenDrawer!,
                       );
 
                 List<Widget> controls({required bool leadingGap}) => [

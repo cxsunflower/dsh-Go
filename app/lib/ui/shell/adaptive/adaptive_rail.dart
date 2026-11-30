@@ -13,6 +13,7 @@ import '../../chat/chat_header.dart';
 import '../../common/status_dot.dart';
 import '../../remote/host_status.dart';
 import '../../theme/app_icons.dart';
+import '../drawer/activity_count_badge.dart';
 import '../page_frame.dart' show GlassIconButton;
 import 'adaptive_layout.dart';
 
@@ -48,6 +49,8 @@ class AdaptiveRail extends ConsumerWidget {
   final VoidCallback onWeb;
   final VoidCallback onSettings;
 
+  static const activityBadgeKey = ValueKey<String>('rail-menu-activity-badge');
+
   /// Top of the first key: centred on the chat header's bar.
   static double topOf(BuildContext context) =>
       MediaQuery.paddingOf(context).top + (ChatHeader.barHeightOf(context) - AdaptiveMetrics.key) / 2;
@@ -62,6 +65,8 @@ class AdaptiveRail extends ConsumerWidget {
     final host = ref.watch(activeHostProvider);
     final name = ref.watch(hostNameProvider(host)) ?? (host.isLocal ? l10n.commonThisPhone : l10n.commonRemoteHost);
     final status = watchHostStatus(ref, host, showRelayPath: true);
+    final activityCount = watchMultiAgentMenuActivityCount(context, ref, inAdaptiveChrome: true);
+    final menuLabel = menuActivitySemanticLabel(l10n, menuTooltip, activityCount);
     const gap = SizedBox(height: AdaptiveMetrics.gap);
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -80,11 +85,30 @@ class AdaptiveRail extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  GlassIconButton(
+                  Semantics(
                     key: const ValueKey('rail-menu'),
-                    icon: AppIcons.menu,
-                    tooltip: menuTooltip,
-                    onPressed: onMenu,
+                    container: true,
+                    button: true,
+                    enabled: true,
+                    label: menuLabel,
+                    onTap: onMenu,
+                    excludeSemantics: true,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        GlassIconButton(
+                          icon: AppIcons.menu,
+                          tooltip: menuLabel,
+                          onPressed: onMenu,
+                        ),
+                        if (activityCount > 0)
+                          Positioned(
+                            top: -3,
+                            right: -4,
+                            child: ActivityCountBadge(key: activityBadgeKey, count: activityCount),
+                          ),
+                      ],
+                    ),
                   ),
                   gap,
                   GlassIconButton(

@@ -15,6 +15,7 @@ import '../../links/app_links.dart';
 import '../../pets/overlay_channel.dart' show petOverlayChannelProvider;
 import '../../pets/pet_overlay_bridge.dart';
 import '../../state/adaptive_layout_state.dart';
+import '../../state/agent_activity_history.dart';
 import '../../state/agent_conversations_state.dart';
 import '../../state/android_features.dart';
 import '../../state/drawer_view_state.dart' show drawerSelectionProvider;
@@ -115,6 +116,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
       final open = _drawer.value > 0;
       if (open != _open) setState(() => _open = open);
     });
+    _drawer.addStatusListener((status) {
+      if (status == AnimationStatus.completed) refreshAgentActivityHistory(ref);
+    });
     _quickPanel.addListener(() {
       final open = _quickPanel.value > 0;
       if (open != _quickPanelOpen) setState(() => _quickPanelOpen = open);
@@ -188,6 +192,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
         _openDrawer();
       case MenuAction.expand:
         prefs.setSidebarOpen(true);
+        refreshAgentActivityHistory(ref);
       case MenuAction.collapse:
         prefs.setSidebarOpen(false);
     }

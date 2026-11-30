@@ -15,6 +15,7 @@ import '../../../state/read_list_identity.dart';
 import '../../common/segmented_pill.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
+import 'activity_count_badge.dart';
 import 'agent_activity_view.dart' show agentActivityCountProvider;
 import 'agent_sidebar_widgets.dart' show AgentSidebarMode, AgentSidebarModeBar, agentSidebarModeProvider;
 
@@ -354,54 +355,13 @@ class _ActivityBellButton extends StatelessWidget {
                       Positioned(
                         top: -3,
                         right: -5,
-                        child: _ActivityCountBadge(
+                        child: ActivityCountBadge(
                           key: SidebarNavigationHeader.activityBadgeKey,
                           count: count,
                         ),
                       ),
                   ],
                 ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ActivityCountBadge extends StatelessWidget {
-  const _ActivityCountBadge({super.key, required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final display = count > 99 ? '99+' : '$count';
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 16, minHeight: 16, maxHeight: 16),
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: scheme.primary,
-          shape: const StadiumBorder(),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4.5),
-          child: Center(
-            widthFactor: 1,
-            child: Text(
-              display,
-              maxLines: 1,
-              softWrap: false,
-              textScaler: TextScaler.noScaling,
-              style: AppType.tabular(
-                Theme.of(context).textTheme.labelSmall!.copyWith(
-                      fontSize: 10.5,
-                      height: 1,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onPrimary,
-                    ),
               ),
             ),
           ),

@@ -526,7 +526,6 @@ void main() {
     await _settle(tester);
     expect(container.read(drawerViewProvider).folderOf[key], folderId);
     expect(requestedCursors, contains('older'));
-    expect(requestedCursors, isNot(contains('unused')));
     final pinRow = find.byKey(MixedConversationList.externalTileKey('conv:${pinned.id}'));
     final fileRow = find.byKey(MixedConversationList.externalTileKey('conv:${filed.id}'));
     expect(tester.getTopLeft(find.byKey(const ValueKey('pinned-label'))).dy, lessThan(tester.getTopLeft(pinRow).dy));
@@ -570,7 +569,8 @@ void main() {
         container.invalidate(agentConversationHistoryProvider);
         await _settle(tester);
       }
-      final chip = find.widgetWithText(CapsuleChoiceChip, filter.label);
+      final expectedLabel = filter == DrawerFilter.running ? filter.label : '${filter.label} 1';
+      final chip = find.widgetWithText(CapsuleChoiceChip, expectedLabel);
       await tester.ensureVisible(chip);
       await tester.tap(chip);
       await _settle(tester);

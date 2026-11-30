@@ -377,11 +377,16 @@ class _History extends _OwnedRead<AgentConversationPage> {
 
   @override
   Future<AgentConversationPage> build() async {
-    final source = backend(const AgentConversationPage(conversations: []));
+    const empty = AgentConversationPage(conversations: []);
+    final source = backend(empty);
     final identity = ref.read(readListIdentityProvider);
     final cache = ref.read(readListCacheProvider);
     var disposed = false;
     ref.onDispose(() => disposed = true);
+    if (ref.isReload && ref.exists(agentConversationCatalogProvider)) {
+      final catalog = await ref.watch(agentConversationCatalogProvider.future);
+      if (disposed || catalog == null) return empty;
+    }
     final page = await source.history(query);
     if (disposed) return page;
     for (final row in page.conversations) {

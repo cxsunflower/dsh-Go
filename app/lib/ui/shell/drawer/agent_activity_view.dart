@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../state/agent_activity_history.dart';
 import '../../../state/agent_conversations_state.dart';
 import '../../../state/bots_state.dart' show dsBotOwnedSessionsProvider;
 import '../../../state/drawer_view_state.dart';
@@ -123,9 +124,7 @@ class _AgentActivitySnapshot {
   bool get isEmpty => totalCount == 0;
 }
 
-const AgentHistoryQuery _allHostActivityQuery = AgentHistoryQuery(scope: 'all');
-
-final _agentActivitySnapshotProvider = Provider<_AgentActivitySnapshot>((ref) {
+final _agentActivitySnapshotProvider = Provider.autoDispose<_AgentActivitySnapshot>((ref) {
   final host = ref.watch(activeHostProvider);
   final identity = ref.watch(readListIdentityProvider);
   final connection = ref.watch(readListLiveConnectionProvider);
@@ -161,21 +160,9 @@ final _agentActivitySnapshotProvider = Provider<_AgentActivitySnapshot>((ref) {
   final hasAgents = backend != null && catalogAsync.value != null;
   final externalEligible = backend != null && (!catalogAsync.hasValue || catalogAsync.value != null);
 
-  final historyAsync = hasAgents ? ref.watch(agentConversationHistoryProvider(_allHostActivityQuery)) : null;
-  final selectedWorkspace = ref.watch(selectedWorkspaceProvider);
-  final scopedQuery = selectedWorkspace != null ? currentHostOpenHistoryQuery(selectedWorkspace) : null;
-  final scopedHistoryAsync =
-      hasAgents && scopedQuery != null && (historyAsync == null || !historyAsync.hasValue)
-          ? ref.watch(agentConversationHistoryProvider(scopedQuery))
-          : null;
-
+  final historyAsync = hasAgents ? ref.watch(agentActivityHistoryProvider) : null;
   final historyById = <String, AgentConversation>{};
-  for (final row in scopedHistoryAsync?.value?.conversations ?? const <AgentConversation>[]) {
-    if (cache.current(row, identity, backend)) {
-      historyById[row.id] = row;
-    }
-  }
-  for (final row in historyAsync?.value?.conversations ?? const <AgentConversation>[]) {
+  for (final row in historyAsync?.value ?? const <AgentConversation>[]) {
     if (cache.current(row, identity, backend)) {
       historyById[row.id] = row;
     }
@@ -480,15 +467,13 @@ final _agentActivitySnapshotProvider = Provider<_AgentActivitySnapshot>((ref) {
       connection == null &&
       backend == null &&
       (!validNativeSource || scope?.status == ReadListStatus.offline);
-  final hasError =
-      (sessionsAsync.hasError && !validNativeSource) ||
-      (hasAgents && historyAsync?.hasError == true && historyById.isEmpty);
+  final hasError = (sessionsAsync.hasError && !validNativeSource) || historyAsync?.hasError == true;
   final error = sessionsAsync.error ?? historyAsync?.error;
   final isLoading =
       !isOffline &&
       !hasError &&
       ((sessionsAsync.isLoading && !validNativeSource) ||
-          (hasAgents && historyAsync?.isLoading == true && historyById.isEmpty && !validNativeSource));
+          (hasAgents && historyAsync?.isLoading == true && historyAsync?.hasValue != true));
   final readOnlyStatus = scope?.readOnly == true ? scope!.status : ReadListStatus.current;
 
   return _AgentActivitySnapshot(
@@ -511,7 +496,7 @@ final _agentActivitySnapshotProvider = Provider<_AgentActivitySnapshot>((ref) {
 /// (waiting for user input or unread). Never double-counts a conversation that
 /// both needs input and has unread updates, and excludes background running
 /// work that requires no user action.
-final agentActivityCountProvider = Provider<int>((ref) {
+final agentActivityCountProvider = Provider.autoDispose<int>((ref) {
   return ref.watch(_agentActivitySnapshotProvider.select((s) => s.actionableCount));
 });
 
@@ -702,8 +687,7 @@ class AgentActivityView extends ConsumerWidget {
 
   void _retry(WidgetRef ref) {
     unawaited(ref.read(sessionsProvider.notifier).refresh());
-    ref.invalidate(agentConversationCatalogProvider);
-    ref.invalidate(agentConversationHistoryProvider(_allHostActivityQuery));
+    refreshAgentActivityHistory(ref);
   }
 
   @override
@@ -799,6 +783,13 @@ class AgentActivityView extends ConsumerWidget {
       }
     }
 
+    if (snapshot.hasError) {
+      add(errorKey, (_) => ListTile(
+        key: errorKey,
+        title: Text(l10n.agentActivityLoadFailed),
+        trailing: TextButton(onPressed: () => _retry(ref), child: Text(l10n.commonRetry)),
+      ));
+    }
     addSection(needsInputSectionKey, l10n.agentActivitySectionNeedsInput, snapshot.needsInput);
     addSection(unreadSectionKey, l10n.agentActivitySectionUnread, snapshot.unread);
     addSection(runningSectionKey, l10n.agentActivitySectionRunning, snapshot.running);

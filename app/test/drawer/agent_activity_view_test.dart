@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dsh_app/state/agent_activity_history.dart';
 import 'package:dsh_app/state/agent_conversations_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/drawer_view_state.dart';
@@ -21,6 +24,7 @@ class _FakeActivityBackend implements AgentConversationBackend {
   _FakeActivityBackend({
     List<AgentConversation> historyRows = const [],
     this.failHistory = false,
+    this.page,
   }) : historyRows = List<AgentConversation>.of(historyRows);
 
   static const List<AgentConversationAgent> _agents = [
@@ -32,6 +36,7 @@ class _FakeActivityBackend implements AgentConversationBackend {
 
   List<AgentConversation> historyRows;
   bool failHistory;
+  final Future<AgentConversationPage> Function(AgentHistoryQuery query)? page;
   int historyCalls = 0;
 
   @override
@@ -46,6 +51,7 @@ class _FakeActivityBackend implements AgentConversationBackend {
     if (failHistory) {
       throw const DshRemoteException('history-unavailable', 'Failed to read host activity');
     }
+    if (page case final getPage?) return getPage(query);
     return AgentConversationPage(
       conversations: [
         for (final row in historyRows)
@@ -182,6 +188,111 @@ Future<void> _settle(WidgetTester tester) async {
 
 void main() {
   final baseTime = DateTime.utc(2026, 11, 22, 9, 0);
+
+  AgentConversation external(int index, {bool waiting = false}) => AgentConversation(
+    id: 'ext-$index', agent: 'codex', cwd: '/project', title: 'Conversation $index',
+    updatedAt: baseTime, status: waiting ? 'waiting' : 'idle',
+  );
+
+  Future<ProviderContainer> activity(WidgetTester tester, AgentConversationBackend backend) async {
+    SharedPreferences.setMockInitialValues({});
+    usePhoneSurface(tester);
+    await tester.pumpWidget(goldenApp(
+      brightness: Brightness.light,
+      home: Scaffold(body: AgentActivityView(onClose: () {}, now: baseTime)),
+      overrides: [
+        sessionsProvider.overrideWith(() => FakeSessions(const [])),
+        pendingInteractionsProvider.overrideWith(() => FixedPending(const {})),
+        currentSessionProvider.overrideWith(() => FakeCurrentSession(null)),
+        agentConversationBackendProvider.overrideWithValue(backend),
+      ],
+    ));
+    await _settle(tester);
+    return ProviderScope.containerOf(tester.element(find.byType(AgentActivityView)));
+  }
+
+  testWidgets('activity publishes all pages together and retains the last complete list on a failed continuation', (tester) async {
+    var continuation = Completer<AgentConversationPage>();
+    final requests = <String?>[];
+    final first = List.generate(50, (index) => external(index, waiting: index == 0));
+    final backend = _FakeActivityBackend(page: (query) async {
+      requests.add(query.cursor);
+      return query.cursor == null ? AgentConversationPage(conversations: first, nextCursor: 'page2') : continuation.future;
+    });
+    final container = await activity(tester, backend);
+    expect(requests, [null, 'page2']);
+    expect(container.read(agentActivityCountProvider), 0);
+    continuation.complete(AgentConversationPage(conversations: [first.first, external(50, waiting: true)]));
+    await _settle(tester);
+    expect(container.read(agentActivityHistoryProvider).requireValue, hasLength(51));
+    expect(container.read(agentActivityCountProvider), 2);
+    expect(find.byKey(AgentActivityView.rowKey('ext-50')), findsOneWidget);
+
+    continuation = Completer();
+    container.invalidate(agentConversationHistoryProvider);
+    await _settle(tester);
+    continuation.completeError(const DshRemoteException('history-unavailable', 'Failed to read page 2'));
+    await _settle(tester);
+    expect(container.read(agentActivityCountProvider), 2);
+    expect(find.byKey(AgentActivityView.rowKey('ext-50')), findsOneWidget);
+    expect(find.byKey(AgentActivityView.errorKey), findsOneWidget);
+    continuation = Completer()..complete(const AgentConversationPage(conversations: []));
+    await tester.tap(find.text('重试'));
+    await _settle(tester);
+    expect(requests, [null, 'page2', null, 'page2', null, 'page2']);
+    expect(container.read(agentActivityCountProvider), 1);
+    expect(find.byKey(AgentActivityView.errorKey), findsNothing);
+  });
+
+  testWidgets('an old host continuation cannot publish after a switch', (tester) async {
+    final oldPage = Completer<AgentConversationPage>();
+    var switched = false;
+    final backend = _FakeActivityBackend(page: (query) async {
+      if (query.cursor != null) return oldPage.future;
+      return switched
+          ? AgentConversationPage(conversations: [external(2, waiting: true)])
+          : AgentConversationPage(conversations: [external(1, waiting: true)], nextCursor: 'old-host');
+    });
+    final container = await activity(tester, backend);
+    switched = true;
+    container.read(activeHostProvider.notifier).select(const HostRef.ssh('replacement'));
+    await _settle(tester);
+    oldPage.complete(AgentConversationPage(conversations: [external(3, waiting: true)]));
+    await _settle(tester);
+    expect(container.read(agentActivityHistoryProvider).requireValue.map((row) => row.id), ['ext-2']);
+    expect(container.read(agentActivityCountProvider), 1);
+    expect(find.byKey(AgentActivityView.rowKey('ext-3')), findsNothing);
+  });
+
+  testWidgets('activity polls only in foreground and coalesces refreshes while a continuation is pending', (tester) async {
+    final gate = Completer<AgentConversationPage>();
+    var rounds = 0;
+    final backend = _FakeActivityBackend(page: (query) async {
+      if (query.cursor != null) return gate.future;
+      rounds++;
+      return AgentConversationPage(conversations: [external(1)], nextCursor: rounds == 2 ? 'slow' : null);
+    });
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final container = await activity(tester, backend);
+    await tester.pump(const Duration(seconds: 31));
+    await _settle(tester);
+    expect(rounds, 2);
+    await tester.pump(const Duration(seconds: 31));
+    expect(rounds, 2);
+    gate.complete(AgentConversationPage(conversations: [external(2, waiting: true)]));
+    await _settle(tester);
+    expect(container.read(agentActivityCountProvider), 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 65));
+    expect(rounds, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
+    expect(rounds, 3);
+  });
 
   testWidgets(
     'deduplicates sessions that both need input and are unread, excludes running work and drafts from badge count, and lists priorities consistently',

@@ -11,10 +11,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../state/agent_activity_history.dart';
 import '../../../state/agent_conversations_state.dart';
 import '../../../state/draft_store.dart';
 import '../../../state/drawer_view_state.dart';
 import '../../../state/hosts_state.dart';
+import '../../../state/read_list_cache.dart';
 import '../../../state/read_list_identity.dart';
 import '../../../state/session_attention_state.dart';
 import '../../../state/session_created_state.dart';
@@ -131,6 +133,8 @@ class MixedConversationList extends ConsumerWidget {
 
     final knownTitles = ref.watch(agentConversationTitlesProvider);
     final selectedWorkspace = ref.watch(selectedWorkspaceProvider);
+    final backend = ref.watch(agentConversationBackendProvider);
+    final cache = ref.watch(readListCacheProvider);
     final needsAllForTabs =
         selectedWorkspace != null &&
         localTabs.any(
@@ -138,40 +142,38 @@ class MixedConversationList extends ConsumerWidget {
         );
     final allHistoryById = needsAllForTabs
         ? {
-            for (final row
-                in ref
-                        .watch(agentConversationHistoryProvider(const AgentHistoryQuery(scope: 'all')))
-                        .value
-                        ?.conversations ??
-                    const <AgentConversation>[])
-              row.id: row,
+            for (final row in ref.watch(agentActivityHistoryProvider).value ?? const <AgentConversation>[])
+              if (cache.current(row, identity, backend)) row.id: row,
           }
         : const <String, AgentConversation>{};
 
     // Observe external rows (deduplicated by id, preferring authoritative host
-    // rows) to maintain per-host unread indicators.
+    // rows) including idle/completed rows so status transitions mark unread.
     final observedById = <String, AgentConversation>{};
     for (final tab in workbench.tabs) {
       if (tab.conversation != null && !isDshAgentId(tab.agent)) {
         final conv = tab.conversation!;
-        observedById[conv.id] = historyById[conv.id] ?? allHistoryById[conv.id] ?? conv;
+        final authoritative = historyById[conv.id] ?? allHistoryById[conv.id] ?? conv;
+        if (!authoritative.archived) {
+          observedById[conv.id] = authoritative;
+        }
       }
     }
     for (final conv in historyById.values) {
-      if (!isDshAgentId(conv.agent) && isAgentConversationOpenStatus(conv.status)) {
+      if (!isDshAgentId(conv.agent) && !conv.archived) {
         observedById.putIfAbsent(conv.id, () => conv);
       }
     }
     final observedExternal = observedById.values.toList(growable: false);
-    final activeConvId = activeTab?.conversation?.id;
+    final activeExternalId = externalActive ? activeTab.conversation?.id : null;
     if (observedExternal.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted && ref.read(activeHostProvider) == host && ref.read(readListIdentityProvider) == identity) {
-          ref.read(agentSidebarSeenProvider.notifier).observe(observedExternal, activeConversationId: activeConvId);
+          ref.read(agentSidebarSeenProvider.notifier).observe(observedExternal, activeConversationId: activeExternalId);
         }
       });
     }
-    final externalUnread = ref.watch(agentSidebarSeenProvider.select((s) => s.unread));
+    final seenState = ref.watch(agentSidebarSeenProvider);
 
     // Native DSH session IDs currently in scope (never duplicate these!).
     final nativeSessions = scope?.sessions ?? const <SessionSummary>[];
@@ -267,7 +269,9 @@ class MixedConversationList extends ConsumerWidget {
           surface: tab.surface,
           isDraft: conv == null,
           active: isActive,
-          unread: !isActive && conv != null && externalUnread.contains(conv.id),
+          unread: !isActive &&
+              conv != null &&
+              isExternalConversationUnread(conv, activeExternalId: activeExternalId, seenState: seenState),
           tab: tab,
           conversation: conv,
           leadId: conv?.leadId,
@@ -276,9 +280,20 @@ class MixedConversationList extends ConsumerWidget {
     }
 
     for (final conv in historyById.values) {
-      if (!seenConvIds.add(conv.id) || representsExistingDsh(conv)) continue;
+      if (!seenConvIds.add(conv.id) ||
+          conv.archived ||
+          isReservedAgentOwnerSessionId(conv.id) ||
+          representsExistingDsh(conv)) {
+        continue;
+      }
+      final isUnread = isExternalConversationUnread(conv, activeExternalId: activeExternalId, seenState: seenState);
       final hasMatchingLead = conv.leadId != null && nativeIds.contains(conv.leadId);
-      if (!agentDrawerIncludesRow(conv, filed: folders.containsKey(memberKey(conv)), hasLead: hasMatchingLead)) {
+      final includeInOpen = agentDrawerIncludesRow(
+        conv,
+        filed: folders.containsKey(memberKey(conv)),
+        hasLead: hasMatchingLead,
+      );
+      if (!includeInOpen && !(filter == DrawerFilter.unread && isUnread)) {
         continue;
       }
       allExternalEntries.add(
@@ -295,8 +310,8 @@ class MixedConversationList extends ConsumerWidget {
           updatedAt: conv.updatedAt,
           surface: 'chat',
           isDraft: false,
-          active: activeConvId == conv.id,
-          unread: activeConvId != conv.id && externalUnread.contains(conv.id),
+          active: activeExternalId == conv.id,
+          unread: isUnread,
           conversation: conv,
           leadId: conv.leadId,
         ),
@@ -551,6 +566,9 @@ class MixedConversationList extends ConsumerWidget {
     }
 
     if (rows.isEmpty) {
+      if (filter != DrawerFilter.all) {
+        return _MixedFilterEmpty(filter, key: const ValueKey('filter-empty'));
+      }
       return Padding(
         padding: const EdgeInsets.only(top: 56),
         child: EmptyView(compact: true, icon: AppIcons.chat, title: l10n.shellNoChatsYet),

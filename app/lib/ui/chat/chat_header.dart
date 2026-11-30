@@ -19,6 +19,7 @@ import '../common/smooth_size.dart';
 import '../common/status_dot.dart';
 import '../shell/adaptive/adaptive_scaffold.dart' show AdaptiveChrome;
 import '../shell/adaptive/detail_panel_keys.dart';
+import '../shell/drawer/activity_count_badge.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'header_schedule.dart';
@@ -91,6 +92,7 @@ class ChatHeader extends ConsumerStatefulWidget {
 
   /// 顶栏的高度(不含状态栏),与二级页面的返回键栏一致。列表顶部留白按它算。
   static const barHeight = 56.0;
+  static const activityBadgeKey = ValueKey<String>('chat-menu-activity-badge');
 
   /// The title pill: 44 like the keys beside it, taller when large text
   /// needs it for the title and the status line.
@@ -149,6 +151,10 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
     // Wide windows: next to the rail (it has its own ≡) the key goes, and ≡
     // says what it does there (fold or unfold the list).
     final chrome = AdaptiveChrome.maybeOf(context);
+    final showsMenuKey = chrome?.showsMenuKey ?? true;
+    final activityCount = showsMenuKey ? watchMultiAgentMenuActivityCount(context, ref) : 0;
+    final menuBaseLabel = chrome?.menuTooltip ?? l10n.chatChats;
+    final menuLabel = menuActivitySemanticLabel(l10n, menuBaseLabel, activityCount);
     // The stack is only as tall as the bar; the fade runs 12dp past it, so it
     // must not clip (a clipped fade is a hard line right under the pills).
     return Stack(
@@ -178,20 +184,44 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                 children: [
                   // A subagent conversation shows 「‹ 上级对话」 here.
                   HeaderLeadSlot(
-                    menu: !(chrome?.showsMenuKey ?? true)
+                    menu: !showsMenuKey
                         ? const SizedBox.shrink()
-                        : SizedBox.square(
-                            key: const ValueKey('chat-menu'),
-                            dimension: 44,
-                            child: GlassSurface(
-                              tier: GlassTier.chrome,
-                              style: headerButtonStyle,
-                              circle: true,
-                              grouped: true,
+                        : Tooltip(
+                            message: menuLabel,
+                            excludeFromSemantics: true,
+                            child: Semantics(
+                              key: const ValueKey('chat-menu'),
+                              button: true,
+                              enabled: widget.onOpenDrawer != null,
+                              label: menuLabel,
                               onTap: widget.onOpenDrawer,
-                              child: Tooltip(
-                                message: chrome?.menuTooltip ?? l10n.chatChats,
-                                child: Center(child: Icon(AppIcons.menu, size: 22, color: colors.onSurface)),
+                              excludeSemantics: true,
+                              child: SizedBox.square(
+                                dimension: 44,
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    Positioned.fill(
+                                      child: GlassSurface(
+                                        tier: GlassTier.chrome,
+                                        style: headerButtonStyle,
+                                        circle: true,
+                                        grouped: true,
+                                        onTap: widget.onOpenDrawer,
+                                        child: Center(child: Icon(AppIcons.menu, size: 22, color: colors.onSurface)),
+                                      ),
+                                    ),
+                                    if (activityCount > 0)
+                                      Positioned(
+                                        top: -3,
+                                        right: -4,
+                                        child: ActivityCountBadge(
+                                          key: ChatHeader.activityBadgeKey,
+                                          count: activityCount,
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),

@@ -528,19 +528,8 @@ class _SessionList extends ConsumerWidget {
     final inputs = mixedAgents ? ref.watch(drawerAgentInputsProvider) : null;
     final historyById = inputs?.history ?? const <String, AgentConversation>{};
     final localTabs = inputs?.tabs ?? const <AgentConversationTab>[];
-    final files = ref.watch(drawerViewProvider).folderOf;
-    final owner = ref.watch(verifiedHostPreferenceIdentityProvider);
     final hasMixedExternal =
-        localTabs.any((t) => !isDshAgentId(t.agent) || t.dshSessionId == null) ||
-        historyById.values.any(
-          (c) =>
-              !isDshAgentId(c.agent) &&
-              agentDrawerIncludesRow(
-                c,
-                filed: owner != null && files.containsKey(drawerAgentMemberKey(owner, c.id)),
-                hasLead: false,
-              ),
-        );
+        mixedAgents && ref.watch(drawerExternalFilterSummaryProvider.select((s) => s.hasVisibleExternal));
 
     if (scope == null) {
       if (hasMixedExternal) {
