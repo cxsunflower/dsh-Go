@@ -1,5 +1,7 @@
 {
   "agentSettingsTitle": "Agents",
+  "orchestrationSettingsTitle": "Orchestration",
+  "searchKwOrchestration": "agent orchestration,collaboration board,task dependencies,parallel agents,worker,delegation,workflow",
   "agentSettingsManageAction": "Manage or add agents",
   "agentSettingsRecheck": "Recheck",
   "agentSettingsAddCustom": "Add custom agent",

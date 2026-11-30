@@ -912,7 +912,7 @@ void main() {
           .widgetList<SettingsTile>(find.descendant(of: aiSection, matching: find.byType(SettingsTile)))
           .map((t) => t.title ?? t.spot!.title(appL10n))
           .toList();
-      expect(tiles, ['模型', '权限', '个性化', '智能体']);
+      expect(tiles, ['模型', '权限', '个性化', '智能体', '编排']);
 
       await _tapVisible(tester, find.descendant(of: aiSection, matching: find.text('智能体')));
       expect(find.byType(AgentsSettingsPage), findsOneWidget);

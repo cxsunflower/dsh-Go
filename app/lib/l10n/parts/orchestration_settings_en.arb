@@ -1,0 +1,66 @@
+{
+  "orchestrationSettingsSubtitle": "What this host can coordinate right now",
+  "orchestrationOffline": "Connect to this host to check what it can coordinate.",
+  "orchestrationHostSection": "This host",
+  "orchestrationHostFooter": "These rows are this host’s own answers. This page changes nothing on it; each row opens the page that does.",
+  "orchestrationHostCollab": "Agent Teams bundle",
+  "orchestrationHostCollabOn": "Installed on this host and on.",
+  "orchestrationHostCollabOff": "Installed on this host but off. Turn it on in Plugins.",
+  "orchestrationHostCollabMissing": "This host doesn’t offer the Agent Teams bundle.",
+  "orchestrationHostCollabChecking": "Checking this host…",
+  "orchestrationHostCollabFailed": "Couldn’t read this host’s plugins.",
+  "orchestrationNotOffered": "Not offered",
+  "orchestrationWorkers": "Agents the board can dispatch to",
+  "orchestrationWorkersList": "{names} · {count, plural, =1{1 agent} other{{count} agents}}",
+  "@orchestrationWorkersList": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orchestrationWorkersNone": "The host has no worker to dispatch to right now.",
+  "orchestrationWorkersUnavailable": "This host doesn’t offer a collaboration board.",
+  "orchestrationWorkersFailed": "Couldn’t read this host’s workers.",
+  "orchestrationWorkersChecking": "Asking this host…",
+  "orchestrationAccess": "Default task access",
+  "orchestrationAccessWrites": "{names} can write in task worktrees.",
+  "@orchestrationAccessWrites": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "orchestrationAccessReadOnly": "External tasks start read-only.",
+  "orchestrationAccessUnavailable": "Read from the agents enabled on this host.",
+  "orchestrationSubagentsSection": "DSH subagents",
+  "orchestrationSubagentsFooter": "These two apply to DSH’s own subagents on this host, not to external CLI workers. Either row opens DSH subagent settings.",
+  "orchestrationSubagentsUnavailable": "This host’s engine doesn’t offer these limits.",
+  "orchestrationLifecycleSection": "Task lifecycle",
+  "orchestrationCleanupBody": "Finishing a task releases the tasks waiting on it. Its worktree is removed only when you pick it in cleanup.",
+  "orchestrationApprovals": "Approvals",
+  "orchestrationApprovalsBody": "Each agent asks before acting according to its own permission mode; this host has no separate coordinator approval.",
+  "orchestrationBoardSection": "Collaboration board",
+  "orchestrationBoardOpen": "Open this Lead’s board",
+  "orchestrationBoardReady": "Opens the Collab tab for this conversation’s Lead.",
+  "orchestrationBoardExternal": "The conversation on screen is an external agent. Open a DSH conversation to use its board.",
+  "orchestrationBoardNone": "Open a DSH conversation to see its board.",
+  "orchestrationBoardOffline": "Connect to this host to open its board.",
+  "orchestrationBoardUnavailable": "This host doesn’t offer a collaboration board.",
+  "orchestrationBoardFooter": "This page only shows status. Opening the board hands it to the host, which keeps dispatching tasks that are ready.",
+  "orchestrationMessageLanguage": "Message language",
+  "orchestrationMessageLanguageZh": "Chinese (中文)",
+  "orchestrationMessageLanguageEn": "English",
+  "orchestrationMessageLanguageSubtitle": "Messages sent to the Lead and collaboration tasks use {language}.",
+  "@orchestrationMessageLanguageSubtitle": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  }
+}

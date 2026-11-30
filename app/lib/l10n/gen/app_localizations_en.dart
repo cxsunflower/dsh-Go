@@ -1884,6 +1884,13 @@ class L10nEn extends L10n {
   String get agentSettingsTitle => 'Agents';
 
   @override
+  String get orchestrationSettingsTitle => 'Orchestration';
+
+  @override
+  String get searchKwOrchestration =>
+      'agent orchestration,collaboration board,task dependencies,parallel agents,worker,delegation,workflow';
+
+  @override
   String get agentSettingsManageAction => 'Manage or add agents';
 
   @override
@@ -14670,6 +14677,139 @@ class L10nEn extends L10n {
 
   @override
   String get nearbyChange => 'Change';
+
+  @override
+  String get orchestrationSettingsSubtitle => 'What this host can coordinate right now';
+
+  @override
+  String get orchestrationOffline => 'Connect to this host to check what it can coordinate.';
+
+  @override
+  String get orchestrationHostSection => 'This host';
+
+  @override
+  String get orchestrationHostFooter =>
+      'These rows are this host’s own answers. This page changes nothing on it; each row opens the page that does.';
+
+  @override
+  String get orchestrationHostCollab => 'Agent Teams bundle';
+
+  @override
+  String get orchestrationHostCollabOn => 'Installed on this host and on.';
+
+  @override
+  String get orchestrationHostCollabOff => 'Installed on this host but off. Turn it on in Plugins.';
+
+  @override
+  String get orchestrationHostCollabMissing => 'This host doesn’t offer the Agent Teams bundle.';
+
+  @override
+  String get orchestrationHostCollabChecking => 'Checking this host…';
+
+  @override
+  String get orchestrationHostCollabFailed => 'Couldn’t read this host’s plugins.';
+
+  @override
+  String get orchestrationNotOffered => 'Not offered';
+
+  @override
+  String get orchestrationWorkers => 'Agents the board can dispatch to';
+
+  @override
+  String orchestrationWorkersList(String names, int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count agents', one: '1 agent');
+    return '$names · $_temp0';
+  }
+
+  @override
+  String get orchestrationWorkersNone => 'The host has no worker to dispatch to right now.';
+
+  @override
+  String get orchestrationWorkersUnavailable => 'This host doesn’t offer a collaboration board.';
+
+  @override
+  String get orchestrationWorkersFailed => 'Couldn’t read this host’s workers.';
+
+  @override
+  String get orchestrationWorkersChecking => 'Asking this host…';
+
+  @override
+  String get orchestrationAccess => 'Default task access';
+
+  @override
+  String orchestrationAccessWrites(String names) {
+    return '$names can write in task worktrees.';
+  }
+
+  @override
+  String get orchestrationAccessReadOnly => 'External tasks start read-only.';
+
+  @override
+  String get orchestrationAccessUnavailable => 'Read from the agents enabled on this host.';
+
+  @override
+  String get orchestrationSubagentsSection => 'DSH subagents';
+
+  @override
+  String get orchestrationSubagentsFooter =>
+      'These two apply to DSH’s own subagents on this host, not to external CLI workers. Either row opens DSH subagent settings.';
+
+  @override
+  String get orchestrationSubagentsUnavailable => 'This host’s engine doesn’t offer these limits.';
+
+  @override
+  String get orchestrationLifecycleSection => 'Task lifecycle';
+
+  @override
+  String get orchestrationCleanupBody =>
+      'Finishing a task releases the tasks waiting on it. Its worktree is removed only when you pick it in cleanup.';
+
+  @override
+  String get orchestrationApprovals => 'Approvals';
+
+  @override
+  String get orchestrationApprovalsBody =>
+      'Each agent asks before acting according to its own permission mode; this host has no separate coordinator approval.';
+
+  @override
+  String get orchestrationBoardSection => 'Collaboration board';
+
+  @override
+  String get orchestrationBoardOpen => 'Open this Lead’s board';
+
+  @override
+  String get orchestrationBoardReady => 'Opens the Collab tab for this conversation’s Lead.';
+
+  @override
+  String get orchestrationBoardExternal =>
+      'The conversation on screen is an external agent. Open a DSH conversation to use its board.';
+
+  @override
+  String get orchestrationBoardNone => 'Open a DSH conversation to see its board.';
+
+  @override
+  String get orchestrationBoardOffline => 'Connect to this host to open its board.';
+
+  @override
+  String get orchestrationBoardUnavailable => 'This host doesn’t offer a collaboration board.';
+
+  @override
+  String get orchestrationBoardFooter =>
+      'This page only shows status. Opening the board hands it to the host, which keeps dispatching tasks that are ready.';
+
+  @override
+  String get orchestrationMessageLanguage => 'Message language';
+
+  @override
+  String get orchestrationMessageLanguageZh => 'Chinese (中文)';
+
+  @override
+  String get orchestrationMessageLanguageEn => 'English';
+
+  @override
+  String orchestrationMessageLanguageSubtitle(String language) {
+    return 'Messages sent to the Lead and collaboration tasks use $language.';
+  }
 
   @override
   String get performanceTitle => 'Performance';

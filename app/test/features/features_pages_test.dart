@@ -12,6 +12,7 @@ import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/features_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
+import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/common/app_sheet.dart';
 import 'package:dsh_app/ui/common/list_page_row.dart';
 import 'package:dsh_app/ui/remote/remote_screen.dart';
@@ -245,7 +246,14 @@ void main() {
   group('全部功能', () {
     for (final page in [const AllFeaturesPage(), const SettingsScreen(), const SettingsSearchPage()]) {
       testWidgets('${page.runtimeType} permissions only target a visible DSH conversation', (tester) async {
-        await _pump(tester, page);
+        await _pump(
+          tester,
+          page,
+          overrides: [
+            ..._fixed(),
+            workspacesProvider.overrideWithBuild((_, _) => const WorkspacesState(status: WorkspacesStatus.ready)),
+          ],
+        );
         final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
         container.read(agentWorkbenchProvider.notifier).newDraft(const AgentConversationAgent(id: 'codex'));
         await pumpFrames(tester);

@@ -1,0 +1,66 @@
+{
+  "orchestrationSettingsSubtitle": "当前主机此刻能协调什么",
+  "orchestrationOffline": "连接主机后才能检测它能协调什么。",
+  "orchestrationHostSection": "此主机",
+  "orchestrationHostFooter": "以下都来自当前主机自己的回答。本页不会改动它，点开某一行可到负责修改的页面。",
+  "orchestrationHostCollab": "Agent Teams 组件",
+  "orchestrationHostCollabOn": "此主机已安装并已开启。",
+  "orchestrationHostCollabOff": "此主机已安装但未开启。可在「插件」里开启。",
+  "orchestrationHostCollabMissing": "此主机未提供 Agent Teams 组件。",
+  "orchestrationHostCollabChecking": "正在检测此主机…",
+  "orchestrationHostCollabFailed": "没能读取此主机的插件。",
+  "orchestrationNotOffered": "未提供",
+  "orchestrationWorkers": "看板可派发的智能体",
+  "orchestrationWorkersList": "{names} · {count} 个",
+  "@orchestrationWorkersList": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orchestrationWorkersNone": "主机当前没有可派发的智能体。",
+  "orchestrationWorkersUnavailable": "此主机没有提供协作看板。",
+  "orchestrationWorkersFailed": "没能读取此主机的工作者清单。",
+  "orchestrationWorkersChecking": "正在询问此主机…",
+  "orchestrationAccess": "任务默认权限",
+  "orchestrationAccessWrites": "{names} 可在任务工作树中写入。",
+  "@orchestrationAccessWrites": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "orchestrationAccessReadOnly": "外部任务默认只读。",
+  "orchestrationAccessUnavailable": "按此主机已启用的智能体读取。",
+  "orchestrationSubagentsSection": "DSH 子代理",
+  "orchestrationSubagentsFooter": "这两项只作用于此主机上 DSH 自带的子代理，不影响外部 CLI 工作者；点任一行进入 DSH 子代理设置。",
+  "orchestrationSubagentsUnavailable": "当前主机的引擎没有提供这些限制项。",
+  "orchestrationLifecycleSection": "任务生命周期",
+  "orchestrationCleanupBody": "任务完成后会解除等待它的任务；工作树只在「清理」页手动选中后移除。",
+  "orchestrationApprovals": "权限确认",
+  "orchestrationApprovalsBody": "各智能体按自己的权限模式决定哪些操作要先确认；此主机没有单独的协调者审批开关。",
+  "orchestrationBoardSection": "协作看板",
+  "orchestrationBoardOpen": "打开当前 Lead 的看板",
+  "orchestrationBoardReady": "会在「协作」标签打开这个对话所属 Lead 的看板。",
+  "orchestrationBoardExternal": "当前显示的是外部智能体对话。请切回 DSH 对话再打开看板。",
+  "orchestrationBoardNone": "打开 DSH 对话后才能查看看板。",
+  "orchestrationBoardOffline": "连接主机后才能打开看板。",
+  "orchestrationBoardUnavailable": "此主机没有提供协作看板。",
+  "orchestrationBoardFooter": "本页只显示状态；打开看板后交给主机，主机会继续调度已就绪的任务。",
+  "orchestrationMessageLanguage": "编排消息语言",
+  "orchestrationMessageLanguageZh": "中文",
+  "orchestrationMessageLanguageEn": "英文 (English)",
+  "orchestrationMessageLanguageSubtitle": "发送给 Lead 与协作任务的消息使用{language}。",
+  "@orchestrationMessageLanguageSubtitle": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  }
+}

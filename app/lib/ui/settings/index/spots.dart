@@ -68,6 +68,7 @@ enum SettingsPageId {
   replyPrefs,
   agentPresets,
   agents,
+  orchestration,
   phone,
   phoneAppRules,
   phoneAlwaysAllow,
@@ -426,6 +427,13 @@ final _pages = <SettingsPageMeta>[
     keywords: (l) => l.searchKwAgents,
     freq: Freq.medium,
     links: const ['agents'],
+  ),
+  SettingsPageMeta(
+    SettingsPageId.orchestration,
+    title: (l) => l.orchestrationSettingsTitle,
+    group: _ai,
+    keywords: (l) => l.searchKwOrchestration,
+    links: const ['orchestration'],
   ),
   // 能力
   SettingsPageMeta(

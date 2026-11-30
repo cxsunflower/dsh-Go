@@ -1,5 +1,7 @@
 {
   "agentSettingsTitle": "智能体",
+  "orchestrationSettingsTitle": "编排",
+  "searchKwOrchestration": "智能体编排,协作板,任务依赖,并行任务,子代理,工作流,orchestration",
   "agentSettingsManageAction": "管理或添加智能体",
   "agentSettingsRecheck": "重新检测",
   "agentSettingsAddCustom": "添加自定义智能体",

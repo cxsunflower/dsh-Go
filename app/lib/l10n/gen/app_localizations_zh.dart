@@ -1802,6 +1802,12 @@ class L10nZh extends L10n {
   String get agentSettingsTitle => '智能体';
 
   @override
+  String get orchestrationSettingsTitle => '编排';
+
+  @override
+  String get searchKwOrchestration => '智能体编排,协作板,任务依赖,并行任务,子代理,工作流,orchestration';
+
+  @override
   String get agentSettingsManageAction => '管理或添加智能体';
 
   @override
@@ -13925,6 +13931,132 @@ class L10nZh extends L10n {
 
   @override
   String get nearbyChange => '更换';
+
+  @override
+  String get orchestrationSettingsSubtitle => '当前主机此刻能协调什么';
+
+  @override
+  String get orchestrationOffline => '连接主机后才能检测它能协调什么。';
+
+  @override
+  String get orchestrationHostSection => '此主机';
+
+  @override
+  String get orchestrationHostFooter => '以下都来自当前主机自己的回答。本页不会改动它，点开某一行可到负责修改的页面。';
+
+  @override
+  String get orchestrationHostCollab => 'Agent Teams 组件';
+
+  @override
+  String get orchestrationHostCollabOn => '此主机已安装并已开启。';
+
+  @override
+  String get orchestrationHostCollabOff => '此主机已安装但未开启。可在「插件」里开启。';
+
+  @override
+  String get orchestrationHostCollabMissing => '此主机未提供 Agent Teams 组件。';
+
+  @override
+  String get orchestrationHostCollabChecking => '正在检测此主机…';
+
+  @override
+  String get orchestrationHostCollabFailed => '没能读取此主机的插件。';
+
+  @override
+  String get orchestrationNotOffered => '未提供';
+
+  @override
+  String get orchestrationWorkers => '看板可派发的智能体';
+
+  @override
+  String orchestrationWorkersList(String names, int count) {
+    return '$names · $count 个';
+  }
+
+  @override
+  String get orchestrationWorkersNone => '主机当前没有可派发的智能体。';
+
+  @override
+  String get orchestrationWorkersUnavailable => '此主机没有提供协作看板。';
+
+  @override
+  String get orchestrationWorkersFailed => '没能读取此主机的工作者清单。';
+
+  @override
+  String get orchestrationWorkersChecking => '正在询问此主机…';
+
+  @override
+  String get orchestrationAccess => '任务默认权限';
+
+  @override
+  String orchestrationAccessWrites(String names) {
+    return '$names 可在任务工作树中写入。';
+  }
+
+  @override
+  String get orchestrationAccessReadOnly => '外部任务默认只读。';
+
+  @override
+  String get orchestrationAccessUnavailable => '按此主机已启用的智能体读取。';
+
+  @override
+  String get orchestrationSubagentsSection => 'DSH 子代理';
+
+  @override
+  String get orchestrationSubagentsFooter => '这两项只作用于此主机上 DSH 自带的子代理，不影响外部 CLI 工作者；点任一行进入 DSH 子代理设置。';
+
+  @override
+  String get orchestrationSubagentsUnavailable => '当前主机的引擎没有提供这些限制项。';
+
+  @override
+  String get orchestrationLifecycleSection => '任务生命周期';
+
+  @override
+  String get orchestrationCleanupBody => '任务完成后会解除等待它的任务；工作树只在「清理」页手动选中后移除。';
+
+  @override
+  String get orchestrationApprovals => '权限确认';
+
+  @override
+  String get orchestrationApprovalsBody => '各智能体按自己的权限模式决定哪些操作要先确认；此主机没有单独的协调者审批开关。';
+
+  @override
+  String get orchestrationBoardSection => '协作看板';
+
+  @override
+  String get orchestrationBoardOpen => '打开当前 Lead 的看板';
+
+  @override
+  String get orchestrationBoardReady => '会在「协作」标签打开这个对话所属 Lead 的看板。';
+
+  @override
+  String get orchestrationBoardExternal => '当前显示的是外部智能体对话。请切回 DSH 对话再打开看板。';
+
+  @override
+  String get orchestrationBoardNone => '打开 DSH 对话后才能查看看板。';
+
+  @override
+  String get orchestrationBoardOffline => '连接主机后才能打开看板。';
+
+  @override
+  String get orchestrationBoardUnavailable => '此主机没有提供协作看板。';
+
+  @override
+  String get orchestrationBoardFooter => '本页只显示状态；打开看板后交给主机，主机会继续调度已就绪的任务。';
+
+  @override
+  String get orchestrationMessageLanguage => '编排消息语言';
+
+  @override
+  String get orchestrationMessageLanguageZh => '中文';
+
+  @override
+  String get orchestrationMessageLanguageEn => '英文 (English)';
+
+  @override
+  String orchestrationMessageLanguageSubtitle(String language) {
+    return '发送给 Lead 与协作任务的消息使用$language。';
+  }
 
   @override
   String get performanceTitle => '性能';

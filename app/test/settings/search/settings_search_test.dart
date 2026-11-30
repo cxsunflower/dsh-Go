@@ -88,6 +88,14 @@ void main() {
       expect(index.search('First').single.synonym, 'First');
     });
 
+    test('workflow and task dependency searches lead to orchestration settings', () {
+      final orchestration = SettingsIndex.entry(SettingsPageId.orchestration);
+      for (final query in ['编排', '任务依赖', 'orchestration', 'task dependencies']) {
+        expect(_search(query).map((hit) => hit.spot), contains(orchestration), reason: query);
+      }
+      expect(SettingsIndex.pageForLink('orchestration')?.id, SettingsPageId.orchestration);
+    });
+
     test('iOS search keeps the available PiP setting and filters unsupported renderer controls', () {
       List<String?> ids(String query) => [
         for (final hit in searchSettings(

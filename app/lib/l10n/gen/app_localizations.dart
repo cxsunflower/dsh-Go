@@ -3404,6 +3404,18 @@ abstract class L10n {
   /// **'智能体'**
   String get agentSettingsTitle;
 
+  /// No description provided for @orchestrationSettingsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'编排'**
+  String get orchestrationSettingsTitle;
+
+  /// No description provided for @searchKwOrchestration.
+  ///
+  /// In zh, this message translates to:
+  /// **'智能体编排,协作板,任务依赖,并行任务,子代理,工作流,orchestration'**
+  String get searchKwOrchestration;
+
   /// No description provided for @agentSettingsManageAction.
   ///
   /// In zh, this message translates to:
@@ -25775,6 +25787,246 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'更换'**
   String get nearbyChange;
+
+  /// No description provided for @orchestrationSettingsSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前主机此刻能协调什么'**
+  String get orchestrationSettingsSubtitle;
+
+  /// No description provided for @orchestrationOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接主机后才能检测它能协调什么。'**
+  String get orchestrationOffline;
+
+  /// No description provided for @orchestrationHostSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'此主机'**
+  String get orchestrationHostSection;
+
+  /// No description provided for @orchestrationHostFooter.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下都来自当前主机自己的回答。本页不会改动它，点开某一行可到负责修改的页面。'**
+  String get orchestrationHostFooter;
+
+  /// No description provided for @orchestrationHostCollab.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent Teams 组件'**
+  String get orchestrationHostCollab;
+
+  /// No description provided for @orchestrationHostCollabOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'此主机已安装并已开启。'**
+  String get orchestrationHostCollabOn;
+
+  /// No description provided for @orchestrationHostCollabOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'此主机已安装但未开启。可在「插件」里开启。'**
+  String get orchestrationHostCollabOff;
+
+  /// No description provided for @orchestrationHostCollabMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'此主机未提供 Agent Teams 组件。'**
+  String get orchestrationHostCollabMissing;
+
+  /// No description provided for @orchestrationHostCollabChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检测此主机…'**
+  String get orchestrationHostCollabChecking;
+
+  /// No description provided for @orchestrationHostCollabFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能读取此主机的插件。'**
+  String get orchestrationHostCollabFailed;
+
+  /// No description provided for @orchestrationNotOffered.
+  ///
+  /// In zh, this message translates to:
+  /// **'未提供'**
+  String get orchestrationNotOffered;
+
+  /// No description provided for @orchestrationWorkers.
+  ///
+  /// In zh, this message translates to:
+  /// **'看板可派发的智能体'**
+  String get orchestrationWorkers;
+
+  /// No description provided for @orchestrationWorkersList.
+  ///
+  /// In zh, this message translates to:
+  /// **'{names} · {count} 个'**
+  String orchestrationWorkersList(String names, int count);
+
+  /// No description provided for @orchestrationWorkersNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'主机当前没有可派发的智能体。'**
+  String get orchestrationWorkersNone;
+
+  /// No description provided for @orchestrationWorkersUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'此主机没有提供协作看板。'**
+  String get orchestrationWorkersUnavailable;
+
+  /// No description provided for @orchestrationWorkersFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能读取此主机的工作者清单。'**
+  String get orchestrationWorkersFailed;
+
+  /// No description provided for @orchestrationWorkersChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在询问此主机…'**
+  String get orchestrationWorkersChecking;
+
+  /// No description provided for @orchestrationAccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务默认权限'**
+  String get orchestrationAccess;
+
+  /// No description provided for @orchestrationAccessWrites.
+  ///
+  /// In zh, this message translates to:
+  /// **'{names} 可在任务工作树中写入。'**
+  String orchestrationAccessWrites(String names);
+
+  /// No description provided for @orchestrationAccessReadOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'外部任务默认只读。'**
+  String get orchestrationAccessReadOnly;
+
+  /// No description provided for @orchestrationAccessUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'按此主机已启用的智能体读取。'**
+  String get orchestrationAccessUnavailable;
+
+  /// No description provided for @orchestrationSubagentsSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'DSH 子代理'**
+  String get orchestrationSubagentsSection;
+
+  /// No description provided for @orchestrationSubagentsFooter.
+  ///
+  /// In zh, this message translates to:
+  /// **'这两项只作用于此主机上 DSH 自带的子代理，不影响外部 CLI 工作者；点任一行进入 DSH 子代理设置。'**
+  String get orchestrationSubagentsFooter;
+
+  /// No description provided for @orchestrationSubagentsUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前主机的引擎没有提供这些限制项。'**
+  String get orchestrationSubagentsUnavailable;
+
+  /// No description provided for @orchestrationLifecycleSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务生命周期'**
+  String get orchestrationLifecycleSection;
+
+  /// No description provided for @orchestrationCleanupBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务完成后会解除等待它的任务；工作树只在「清理」页手动选中后移除。'**
+  String get orchestrationCleanupBody;
+
+  /// No description provided for @orchestrationApprovals.
+  ///
+  /// In zh, this message translates to:
+  /// **'权限确认'**
+  String get orchestrationApprovals;
+
+  /// No description provided for @orchestrationApprovalsBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'各智能体按自己的权限模式决定哪些操作要先确认；此主机没有单独的协调者审批开关。'**
+  String get orchestrationApprovalsBody;
+
+  /// No description provided for @orchestrationBoardSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'协作看板'**
+  String get orchestrationBoardSection;
+
+  /// No description provided for @orchestrationBoardOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开当前 Lead 的看板'**
+  String get orchestrationBoardOpen;
+
+  /// No description provided for @orchestrationBoardReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'会在「协作」标签打开这个对话所属 Lead 的看板。'**
+  String get orchestrationBoardReady;
+
+  /// No description provided for @orchestrationBoardExternal.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前显示的是外部智能体对话。请切回 DSH 对话再打开看板。'**
+  String get orchestrationBoardExternal;
+
+  /// No description provided for @orchestrationBoardNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开 DSH 对话后才能查看看板。'**
+  String get orchestrationBoardNone;
+
+  /// No description provided for @orchestrationBoardOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接主机后才能打开看板。'**
+  String get orchestrationBoardOffline;
+
+  /// No description provided for @orchestrationBoardUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'此主机没有提供协作看板。'**
+  String get orchestrationBoardUnavailable;
+
+  /// No description provided for @orchestrationBoardFooter.
+  ///
+  /// In zh, this message translates to:
+  /// **'本页只显示状态；打开看板后交给主机，主机会继续调度已就绪的任务。'**
+  String get orchestrationBoardFooter;
+
+  /// No description provided for @orchestrationMessageLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'编排消息语言'**
+  String get orchestrationMessageLanguage;
+
+  /// No description provided for @orchestrationMessageLanguageZh.
+  ///
+  /// In zh, this message translates to:
+  /// **'中文'**
+  String get orchestrationMessageLanguageZh;
+
+  /// No description provided for @orchestrationMessageLanguageEn.
+  ///
+  /// In zh, this message translates to:
+  /// **'英文 (English)'**
+  String get orchestrationMessageLanguageEn;
+
+  /// No description provided for @orchestrationMessageLanguageSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'发送给 Lead 与协作任务的消息使用{language}。'**
+  String orchestrationMessageLanguageSubtitle(String language);
 
   /// No description provided for @performanceTitle.
   ///

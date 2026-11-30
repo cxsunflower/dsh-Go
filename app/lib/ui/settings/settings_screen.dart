@@ -25,6 +25,7 @@ import '../../state/update_state.dart';
 import '../account/account_page.dart';
 import '../account/account_widgets.dart';
 import '../agents/agents_settings_page.dart';
+import '../agents/orchestration_settings_page.dart';
 import '../chat/balance_widgets.dart' show formatMoney;
 import '../common/ask_ai.dart';
 import '../common/overview_card.dart';
@@ -186,6 +187,12 @@ class SettingsScreen extends ConsumerWidget {
               spot: SettingsIndex.entry(SettingsPageId.agents),
               value: text(agentsSummary),
               onTap: () => _push(context, const AgentsSettingsPage()),
+            ),
+            SettingsTile(
+              icon: AppIcons.workflow,
+              tint: SettingsHues.ai,
+              spot: SettingsIndex.entry(SettingsPageId.orchestration),
+              onTap: () => _push(context, const OrchestrationSettingsPage()),
             ),
           ],
         ),

@@ -62,6 +62,7 @@ class AgentUiPreferences {
     this.hostVendorSurfaces = const <String, String>{},
     this.modelOverrides = const <String, String>{},
     this.permissionModes = const <String, String>{},
+    this.orchestrationLanguage = 'en',
     this.hostBacked = false,
   });
 
@@ -89,6 +90,10 @@ class AgentUiPreferences {
   /// Per-vendor permission mode (e.g. `'default'`, `'plan'`, `'read-only'`,
   /// `'workspace-write'`, `'acceptEdits'`), excluding built-in `'dsh'`.
   final Map<String, String> permissionModes;
+
+  /// Preferred language (`'zh'` or `'en'`) for orchestration messages sent to
+  /// the Lead and collaboration tasks.
+  final String orchestrationLanguage;
 
   /// Whether the active preferences were hydrated from the host's
   /// `/dsh-go/v1/agent-conversations/settings` endpoint.
@@ -218,6 +223,7 @@ class AgentUiPreferences {
   factory AgentUiPreferences.fromVendorSettings(
     AgentVendorSettings settings, {
     Map<String, String> modelOverrides = const <String, String>{},
+    String orchestrationLanguage = 'en',
   }) {
     final enabled = <String, bool>{};
     final surfaces = <String, String>{};
@@ -248,6 +254,7 @@ class AgentUiPreferences {
       hostVendorSurfaces: Map.unmodifiable(hostSurfaces),
       modelOverrides: Map.unmodifiable(modelOverrides),
       permissionModes: Map.unmodifiable(perms),
+      orchestrationLanguage: _validLanguage(orchestrationLanguage),
       hostBacked: true,
     );
   }
@@ -260,6 +267,7 @@ class AgentUiPreferences {
     Map<String, String>? hostVendorSurfaces,
     Map<String, String>? modelOverrides,
     Map<String, String>? permissionModes,
+    String? orchestrationLanguage,
     bool? hostBacked,
   }) => AgentUiPreferences(
     defaultSurface: defaultSurface ?? this.defaultSurface,
@@ -269,6 +277,9 @@ class AgentUiPreferences {
     hostVendorSurfaces: hostVendorSurfaces ?? this.hostVendorSurfaces,
     modelOverrides: modelOverrides ?? this.modelOverrides,
     permissionModes: permissionModes ?? this.permissionModes,
+    orchestrationLanguage: orchestrationLanguage == null
+        ? this.orchestrationLanguage
+        : _validLanguage(orchestrationLanguage),
     hostBacked: hostBacked ?? this.hostBacked,
   );
 
@@ -280,10 +291,14 @@ class AgentUiPreferences {
     if (hostVendorSurfaces.isNotEmpty) 'hostVendorSurfaces': hostVendorSurfaces,
     if (modelOverrides.isNotEmpty) 'modelOverrides': modelOverrides,
     if (permissionModes.isNotEmpty) 'permissionModes': permissionModes,
+    if (orchestrationLanguage != 'en') 'orchestrationLanguage': orchestrationLanguage,
   };
 
   static String _validSurface(Object? raw, {String fallback = 'chat'}) =>
       raw == 'cli' ? 'cli' : (raw == 'chat' ? 'chat' : fallback);
+
+  static String _validLanguage(Object? raw, {String fallback = 'en'}) =>
+      raw == 'zh' ? 'zh' : (raw == 'en' ? 'en' : fallback);
 
   factory AgentUiPreferences.fromJson(Object? value) {
     if (value is! Map) return const AgentUiPreferences();
@@ -349,6 +364,7 @@ class AgentUiPreferences {
       hostVendorSurfaces: Map.unmodifiable(hostSurfaces),
       modelOverrides: Map.unmodifiable(models),
       permissionModes: Map.unmodifiable(perms),
+      orchestrationLanguage: _validLanguage(value['orchestrationLanguage']),
     );
   }
 }
@@ -452,7 +468,12 @@ class AgentUiPreferencesController extends Notifier<AgentUiPreferences> {
         if (_confirmedWriteRevision != startConfirmedWrite) return;
         if (remote != null) {
           final models = state.modelOverrides.isNotEmpty ? state.modelOverrides : local.modelOverrides;
-          final hydrated = AgentUiPreferences.fromVendorSettings(remote, modelOverrides: models);
+          final lang = state.orchestrationLanguage != 'en' ? state.orchestrationLanguage : local.orchestrationLanguage;
+          final hydrated = AgentUiPreferences.fromVendorSettings(
+            remote,
+            modelOverrides: models,
+            orchestrationLanguage: lang,
+          );
           _confirmed = hydrated;
           if (_inFlightWrites == 0) {
             state = hydrated;
@@ -525,7 +546,11 @@ class AgentUiPreferencesController extends Notifier<AgentUiPreferences> {
           }
           if (saved != null) {
             _confirmedWriteRevision++;
-            final confirmed = AgentUiPreferences.fromVendorSettings(saved, modelOverrides: state.modelOverrides);
+            final confirmed = AgentUiPreferences.fromVendorSettings(
+              saved,
+              modelOverrides: state.modelOverrides,
+              orchestrationLanguage: state.orchestrationLanguage,
+            );
             _confirmed = confirmed;
             if (_inFlightWrites <= 1) {
               state = confirmed;
@@ -635,6 +660,11 @@ class AgentUiPreferencesController extends Notifier<AgentUiPreferences> {
       }
       return s.copyWith(permissionModes: Map.unmodifiable(next));
     });
+  }
+
+  Future<void> setOrchestrationLanguage(String language) {
+    final clean = language.trim() == 'zh' ? 'zh' : 'en';
+    return _mutate((s) => s.copyWith(orchestrationLanguage: clean), syncHost: false);
   }
 }
 
