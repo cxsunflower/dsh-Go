@@ -371,6 +371,11 @@ class _CollaborationMemberPageState extends ConsumerState<CollaborationMemberPag
                   mode: _mode,
                   onBack: () => Navigator.of(context).maybePop(),
                   onMode: _setMode,
+                  onReload: _mode == CollaborationMemberViewMode.transcript
+                      ? () => unawaited(ref.read(collaborationTranscriptProvider(_transcriptKey).notifier).refresh())
+                      : terminalKey != null && terminalState?.canReloadView == true
+                      ? () => ref.read(taskTerminalProvider(terminalKey).notifier).reconnect()
+                      : null,
                   onDetails: () => unawaited(_showTaskDetails(task, spec)),
                 ),
                 Container(height: 0.5, color: hairline),
@@ -424,6 +429,7 @@ class _ProviderTopBar extends StatelessWidget {
     required this.onBack,
     required this.onMode,
     required this.onDetails,
+    required this.onReload,
   });
 
   final ProviderVisualSpec spec;
@@ -433,6 +439,7 @@ class _ProviderTopBar extends StatelessWidget {
   final VoidCallback onBack;
   final ValueChanged<CollaborationMemberViewMode> onMode;
   final VoidCallback onDetails;
+  final VoidCallback? onReload;
 
   @override
   Widget build(BuildContext context) {
@@ -498,6 +505,13 @@ class _ProviderTopBar extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onReload != null)
+                IconButton(
+                  key: const ValueKey('collab-member-reload'),
+                  onPressed: onReload,
+                  tooltip: l10n.agentConvReload,
+                  icon: Icon(AppIcons.refresh, size: 18, color: scheme.onSurfaceVariant),
+                ),
               IconButton(
                 key: const ValueKey('collab-member-details'),
                 onPressed: onDetails,

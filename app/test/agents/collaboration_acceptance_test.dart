@@ -480,15 +480,18 @@ void main() {
 
       final depChip = find.byKey(CreateCollaborationTaskSheet.dependencyOptionKey('impl-2'));
       await tester.ensureVisible(depChip);
+      await tester.pump();
       await tester.tap(depChip);
       await tester.pump();
 
       final sourceChip = find.byKey(CreateCollaborationTaskSheet.sourceOptionKey('design-1'));
       await tester.ensureVisible(sourceChip);
+      await tester.pump();
       await tester.tap(sourceChip);
       await tester.pump();
 
       await tester.ensureVisible(submitFinder);
+      await tester.pump();
       await tester.tap(submitFinder);
       await settleCollaboration(tester);
 
@@ -1116,6 +1119,42 @@ void main() {
         expect(find.text(testCase.items.first.text), findsOneWidget);
         expect(find.text(testCase.items.last.text), findsOneWidget);
       }
+    });
+
+    testWidgets('orchestration message language can be chosen as Chinese or English in sheets', (tester) async {
+      final collaboration = FakeCollaborationBackend(
+        board: const CollaborationBoard(agents: ['dsh', 'claude'], tasks: []),
+      );
+      await pumpCollaborationApp(
+        tester,
+        home: const TeamPage(initialCollab: true),
+        overrides: collaborationOverrides(collaboration: collaboration, team: sampleTeam()),
+      );
+
+      // LeadGoalSheet: pick Chinese and verify Chinese prompt is sent.
+      await tester.tap(find.byKey(CollaborationBoardView.leadGoalButtonKey));
+      await settleCollaboration(tester);
+      await tester.enterText(find.byKey(LeadGoalSheet.goalFieldKey), '修复工作区默认路径');
+      await tester.tap(find.byKey(LeadGoalSheet.languageOptionKey('zh')));
+      await settleCollaboration(tester);
+      await tester.tap(find.byKey(LeadGoalSheet.submitButtonKey));
+      await settleCollaboration(tester);
+
+      expect(collaboration.sentLeadGoals, hasLength(1));
+      expect(collaboration.sentLeadGoals.single.text, contains('请将以下协作目标拆解为子任务'));
+      expect(collaboration.sentLeadGoals.single.text, contains('目标：\n修复工作区默认路径'));
+
+      // CreateCollaborationTaskSheet: defaults to saved zh, can switch to en.
+      await tester.tap(find.byKey(CollaborationBoardView.newTaskButtonKey));
+      await settleCollaboration(tester);
+      await tester.enterText(find.byKey(CreateCollaborationTaskSheet.titleFieldKey), 'Check tests');
+      await tester.tap(find.byKey(CreateCollaborationTaskSheet.languageOptionKey('en')));
+      await settleCollaboration(tester);
+      await tester.tap(find.byKey(CreateCollaborationTaskSheet.submitButtonKey));
+      await settleCollaboration(tester);
+
+      expect(collaboration.createdTasks, hasLength(1));
+      expect(collaboration.createdTasks.single.language, 'en');
     });
   });
 }

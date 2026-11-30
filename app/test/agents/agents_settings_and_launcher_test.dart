@@ -19,7 +19,6 @@ import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/state/star_prompt.dart' show starLinkOpenerProvider;
 import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/agents/agent_cli_setup_sheet.dart';
-import 'package:dsh_app/ui/agents/agent_conversation_tab_bar.dart';
 import 'package:dsh_app/ui/agents/agent_conversation_view.dart';
 import 'package:dsh_app/ui/agents/agent_launch_sheet.dart';
 import 'package:dsh_app/ui/agents/agent_profile_form_page.dart';
@@ -918,7 +917,7 @@ void main() {
       expect(find.byType(AgentsSettingsPage), findsOneWidget);
     });
 
-    testWidgets('named draft displayName shows across ChatScreen header, tab bar, switcher, sidebar, and external view, and real titles supersede', (
+    testWidgets('named draft displayName shows across ChatScreen header, sidebar, and external view, and real titles supersede', (
       tester,
     ) async {
       usePhoneView(tester);
@@ -940,7 +939,7 @@ void main() {
         updatedAt: DateTime.utc(2026, 11, 21, 12),
       );
 
-      // 1. Named DSH draft in ChatScreen header, TabBar, and Tab Switcher; real session title supersedes.
+      // 1. Named DSH draft in ChatScreen header; real session title supersedes.
       await tester.pumpWidget(
         testApp(
           ChatScreen(backdrop: false, onOpenDrawer: () {}),
@@ -963,28 +962,19 @@ void main() {
           );
       await pumpFrames(tester, 6);
 
-      // Active tab cell + ChatHeader both resolve draft displayName.
+      // ChatHeader resolves draft displayName with no top workbench strip.
+      expect(find.byKey(const ValueKey('agent-conversation-tab-bar')), findsNothing);
       expect(
-        find.descendant(of: find.byKey(AgentConversationTabBar.activeCellKey), matching: find.text('Diff Auditor')),
+        find.descendant(of: find.byKey(const ValueKey('chat-title-pill')), matching: find.text('Diff Auditor')),
         findsOneWidget,
       );
-      expect(find.text('Diff Auditor'), findsAtLeastNWidgets(2));
-
-      // Open tab switcher sheet: shows named draft title.
-      await _tapVisible(tester, find.byKey(AgentConversationTabBar.countButtonKey));
-      expect(
-        find.descendant(of: find.byKey(AgentConversationTabBar.sheetRowKey(dshTabKey)), matching: find.text('Diff Auditor')),
-        findsOneWidget,
-      );
-      Navigator.of(tester.element(find.byKey(AgentConversationTabBar.sheetKey))).pop();
-      await pumpFrames(tester, 6);
 
       // Binding real session title supersedes draft displayName.
       chatContainer.read(currentSessionProvider.notifier).select(realSession.sessionId, creatingDraftKey: dshTabKey);
       await pumpFrames(tester, 6);
       expect(
         find.descendant(
-          of: find.byKey(AgentConversationTabBar.activeCellKey),
+          of: find.byKey(const ValueKey('chat-title-pill')),
           matching: find.text('Real Native Title'),
         ),
         findsOneWidget,

@@ -10,7 +10,6 @@ import 'package:dsh_app/state/agent_conversations_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/models_state.dart';
 import 'package:dsh_app/ui/agents/agent_brand_mark.dart';
-import 'package:dsh_app/ui/agents/agent_conversation_tab_bar.dart';
 import 'package:dsh_app/ui/agents/agent_conversation_view.dart';
 import 'package:dsh_app/ui/agents/agent_launch_sheet.dart';
 import 'package:dsh_app/ui/agents/collaboration_board.dart';
@@ -23,6 +22,7 @@ import 'package:dsh_app/ui/common/page_hero.dart';
 import 'package:dsh_app/ui/shell/brand_mark.dart';
 import 'package:dsh_app/ui/shell/drawer/agent_history_view.dart';
 import 'package:dsh_app/ui/shell/drawer/agent_sidebar_widgets.dart';
+import 'package:dsh_app/ui/shell/drawer/mixed_conversation_list.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -88,8 +88,30 @@ class _StubAgentBackend implements AgentConversationBackend {
   }) => throw UnimplementedError();
 
   @override
-  Future<AgentConversation> resume(String id, {required String requestId, String surface = 'chat'}) =>
-      throw UnimplementedError();
+  Future<AgentConversation> resume(
+    String id, {
+    required String requestId,
+    String surface = 'chat',
+    bool restart = false,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<bool> supportsManagement() async => false;
+
+  @override
+  Future<AgentConversation> update(
+    String id, {
+    required String requestId,
+    String? title,
+    bool? pinned,
+    bool? archived,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<String> renameNativeSession(String sessionId, String title) => throw UnimplementedError();
+
+  @override
+  Future<void> delete(String id, {required String requestId}) => throw UnimplementedError();
 
   @override
   Future<List<CollaborationItem>> transcript(String id) async => const [];
@@ -642,7 +664,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('tab bar, open tabs sheet, history filter/cards, and touch conversation header/draft render real marks', (
+    testWidgets('sidebar list, history filter/cards, and touch conversation header/draft render real marks', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 2;
@@ -698,7 +720,21 @@ void main() {
           child: Scaffold(
             body: Column(
               children: [
-                AgentConversationTabBar(onNew: () {}),
+                SizedBox(
+                  height: 160,
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final tabs = ref.watch(agentWorkbenchProvider.select((w) => w.tabs));
+                      return MixedConversationList(
+                        onOpenNative: (_) {},
+                        onLongPressNative: (_) {},
+                        onCloseDrawer: () {},
+                        localTabs: tabs,
+                        historyById: const {},
+                      );
+                    },
+                  ),
+                ),
                 Expanded(
                   child: Consumer(
                     builder: (context, ref, _) {
@@ -729,21 +765,16 @@ void main() {
       );
       expect(claudeRowMark.semanticLabel, AppLocale.l10n.collabAgentClaude);
 
-      // Open Codex and Antigravity drafts -> verify tab bar cell, open tabs sheet, touch header, and draft canvas.
+      // Open Codex and Antigravity drafts -> verify sidebar rows, touch header, and draft canvas.
       final container = ProviderScope.containerOf(tester.element(find.byType(Scaffold)), listen: false);
-      container.read(agentWorkbenchProvider.notifier).newDraft(_allAgents[2], cwd: '/repo/app');
-      container.read(agentWorkbenchProvider.notifier).newDraft(_allAgents[3], cwd: '/repo/app');
+      final codexKey = container.read(agentWorkbenchProvider.notifier).newDraft(_allAgents[2], cwd: '/repo/app');
+      final agKey = container.read(agentWorkbenchProvider.notifier).newDraft(_allAgents[3], cwd: '/repo/app');
       await tester.pumpAndSettle();
 
-      _expectAuthenticLogo(tester, find.byKey(AgentConversationTabBar.activeCellKey), 'antigravity');
+      _expectAuthenticLogo(tester, find.byKey(MixedConversationList.externalTileKey('tab:$codexKey')), 'codex');
+      _expectAuthenticLogo(tester, find.byKey(MixedConversationList.externalTileKey('tab:$agKey')), 'antigravity');
       _expectAuthenticLogo(tester, find.byKey(AgentConversationView.headerKey('antigravity')), 'antigravity');
       _expectAuthenticLogo(tester, find.byKey(AgentConversationView.draftReadyCardKey), 'antigravity');
-
-      // Open tabs sheet lists both Codex and Antigravity with real marks.
-      await tester.tap(find.byKey(AgentConversationTabBar.countButtonKey));
-      await tester.pumpAndSettle();
-      _expectAuthenticLogo(tester, find.byKey(AgentConversationTabBar.sheetKey), 'codex');
-      _expectAuthenticLogo(tester, find.byKey(AgentConversationTabBar.sheetKey), 'antigravity');
       expect(tester.takeException(), isNull);
     });
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:dsh_client/dsh_client.dart';
@@ -8,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../state/agent_conversations_state.dart';
 import '../../state/connection_state.dart';
-import '../../state/drawer_view_state.dart' show isReservedAgentOwnerSessionId;
+import '../../state/drawer_view_state.dart' show drawerScopeProvider, isReservedAgentOwnerSessionId;
 import '../../state/hosts_state.dart';
 import '../../state/session_deletion_state.dart';
 import '../../state/session_search.dart';
@@ -22,6 +23,7 @@ import '../common/status_dot.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'drawer/agent_history_view.dart';
+import 'drawer/native_conversation_actions.dart';
 import 'drawer/session_deletion.dart';
 import 'page_frame.dart';
 import 'sessions_drawer.dart' show sessionSelectionColor, sessionTitle;
@@ -285,6 +287,7 @@ class _SessionSearchPageState extends ConsumerState<SessionSearchPage> {
                               now: widget.now,
                               horizontalPadding: side,
                               bottomPadding: padding.bottom + 24,
+                              initialArchived: widget.archivedOnly,
                             );
                           },
                         )
@@ -453,6 +456,11 @@ class _SearchBody extends ConsumerWidget {
 
     final current = ref.watch(currentSessionProvider);
     final clock = now ?? DateTime.now();
+    final readOnly = ref.watch(drawerScopeProvider.select((s) => s?.readOnly == true));
+    // Every hit's long-press acts on the host / account / connection this list
+    // was rendered under; a callback that outlives them must not mutate a
+    // same-id session the new owner lists.
+    final renderedOwner = captureNativeActionsOwner(ref);
     Widget tile(SessionSearchResult r) => SearchResultTile(
       result: r,
       terms: results.terms,
@@ -460,6 +468,18 @@ class _SearchBody extends ConsumerWidget {
       current: r.session.sessionId == current,
       now: clock,
       onTap: () => r.archived ? _openArchived(context, ref, r.session) : onPick(r.session.sessionId),
+      onLongPress: readOnly || !isNativeSessionActionTargetCurrent(ref, r.session, archived: r.archived, owner: renderedOwner)
+          ? null
+          : () => unawaited(
+              showNativeConversationActions(
+                context,
+                ref,
+                r.session,
+                allSessions: true,
+                archived: r.archived,
+                owner: renderedOwner,
+              ),
+            ),
     );
     final side = SessionSearchPage.sideFor(MediaQuery.sizeOf(context).width);
     final activeCount = results.active.length;
@@ -567,6 +587,7 @@ class SearchResultTile extends StatelessWidget {
     required this.current,
     required this.now,
     required this.onTap,
+    this.onLongPress,
   });
 
   final SessionSearchResult result;
@@ -575,6 +596,7 @@ class SearchResultTile extends StatelessWidget {
   final bool current;
   final DateTime now;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -603,10 +625,12 @@ class SearchResultTile extends StatelessWidget {
       ].join(l10n.shellSemanticsSeparator),
       excludeSemantics: true,
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
+          onLongPress: onLongPress,
           customBorder: shape,
           child: Ink(
             decoration: ShapeDecoration(

@@ -88,5 +88,23 @@
   "agentSidebarSwitchToCli": "切到终端视图",
   "agentSidebarPreviewRoleUser": "你",
   "agentSidebarPreviewRoleAssistant": "回复",
-  "agentSidebarPreviewRoleTool": "工具"
+  "agentSidebarPreviewRoleTool": "工具",
+  "agentSidebarDeleteAction": "删除对话",
+  "agentSidebarDeleteConfirmTitle": "永久删除「{title}」？",
+  "@agentSidebarDeleteConfirmTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSidebarDeleteConfirmBody": "这将停止运行中的终端并永久移除此智能体对话记录，无法撤销。",
+  "agentSidebarDeleteFailed": "没能删除对话：{error}",
+  "@agentSidebarDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }

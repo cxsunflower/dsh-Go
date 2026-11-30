@@ -35,6 +35,7 @@ import '../../l10n/l10n.dart';
 import '../../state/agent_conversations_state.dart';
 import '../../state/collaboration_state.dart';
 import '../../state/hosts_state.dart';
+import '../../state/read_list_identity.dart';
 import '../../state/terminal_state.dart';
 import '../../state/workspaces_state.dart';
 import '../common/app_sheet.dart';
@@ -44,6 +45,7 @@ import '../shell/drawer/agent_sidebar_widgets.dart' show agentConversationDispla
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'agent_brand_mark.dart';
+import 'agent_conversation_actions.dart';
 import 'collaboration_terminal_view.dart';
 import 'provider_theme.dart';
 import 'provider_transcript_widgets.dart';
@@ -78,6 +80,7 @@ class AgentConversationView extends ConsumerStatefulWidget {
   static const errorNewAttemptButtonKey = ValueKey<String>('agent-conv-error-new-attempt');
   static const draftReadyCardKey = ValueKey<String>('agent-conv-draft-ready');
   static const refreshButtonKey = ValueKey<String>('agent-conv-refresh');
+  static const actionsButtonKey = ValueKey<String>('agent-conversation-actions');
   static const runningTerminalBannerKey = ValueKey<String>('agent-conv-running-cli-banner');
   static const historicNoticeKey = ValueKey<String>('agent-conv-historic-notice');
 
@@ -95,6 +98,7 @@ class _AgentConversationViewState extends ConsumerState<AgentConversationView> {
   final Set<String> _resumingKeys = <String>{};
   final Set<String> _sendingLiveKeys = <String>{};
   final Set<String> _autoStartedCliDrafts = <String>{};
+  final Set<String> _pendingTitleRejectionNotices = <String>{};
   final Map<String, ({Object error, bool isResume})> _errorsByTab = <String, ({Object error, bool isResume})>{};
 
   @override
@@ -259,6 +263,54 @@ class _AgentConversationViewState extends ConsumerState<AgentConversationView> {
     }
   }
 
+  Future<void> _reloadConversation(AgentConversationTab tab) async {
+    final tabKey = tab.key;
+    if (_resumingKeys.contains(tabKey) || _startingKeys.contains(tabKey)) return;
+    final prevTerminalKey = _terminalKeyFor(tab.conversation);
+    setState(() {
+      _resumingKeys.add(tabKey);
+      _errorsByTab.remove(tabKey);
+    });
+    try {
+      final updated = await ref.read(agentWorkbenchProvider.notifier).reload(tabKey);
+      if (!mounted) return;
+      ref.invalidate(agentConversationTranscriptProvider(updated.id));
+      ref.invalidate(agentConversationHistoryProvider);
+      final nextTerminalKey = _terminalKeyFor(updated);
+      if (nextTerminalKey != null && nextTerminalKey == prevTerminalKey) {
+        ref.read(taskTerminalProvider(nextTerminalKey).notifier).reconnect();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _errorsByTab[tabKey] = (error: error, isResume: true));
+    } finally {
+      if (mounted) {
+        setState(() => _resumingKeys.remove(tabKey));
+      }
+    }
+  }
+
+  /// Shows the host's refusal of a user-chosen title once for the conversation
+  /// that is currently visible, then claims it so it can never double-show. The
+  /// rejection set is already scoped to the current host/identity by the
+  /// provider; re-check both across the frame so a host switch cannot surface a
+  /// stale notice.
+  void _maybeShowTitleRejectionNotice(String conversationId) {
+    if (!_pendingTitleRejectionNotices.add(conversationId)) return;
+    final host = ref.read(activeHostProvider);
+    final identity = ref.read(readListIdentityProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pendingTitleRejectionNotices.remove(conversationId);
+      if (!mounted) return;
+      if (ref.read(activeHostProvider) != host || ref.read(readListIdentityProvider) != identity) return;
+      final claimed = ref.read(agentConversationTitleRejectionsProvider.notifier).acknowledge(conversationId);
+      if (!claimed) return;
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(context.l10n.shellRenameFailed), persist: false));
+    });
+  }
+
   void _selectSurface(AgentConversationTab tab, String nextSurface) {
     if (tab.surface == nextSurface) return;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -392,6 +444,11 @@ class _AgentConversationViewState extends ConsumerState<AgentConversationView> {
     final hostKey = '${host.kind.name}:${host.id}';
 
     final conversation = tab.conversation;
+    // Surface a host-refused explicit title once on the visible conversation.
+    final titleRejections = ref.watch(agentConversationTitleRejectionsProvider);
+    if (conversation != null && titleRejections.contains(conversation.id)) {
+      _maybeShowTitleRejectionNotice(conversation.id);
+    }
     final knownTitles = ref.watch(agentConversationTitlesProvider);
     AgentConversation? hostRow;
     if (conversation != null && !isDshAgentId(tab.agent)) {
@@ -403,14 +460,14 @@ class _AgentConversationViewState extends ConsumerState<AgentConversationView> {
         hostRow = all?.conversations.where((c) => c.id == conversation.id).firstOrNull;
       }
     }
-    var titleOverride = conversation == null ? null : knownTitles[conversation.id];
-    if (conversation != null &&
-        titleOverride == null &&
-        isPlaceholderAgentConversationTitle(conversation.title, tab.agent) &&
-        hostRow != null &&
-        !isPlaceholderAgentConversationTitle(hostRow.title, hostRow.agent)) {
-      titleOverride = hostRow.title;
-    }
+    final actionConversation = hostRow ?? conversation;
+    final headerTitle = _resolveHeaderTitle(
+      l10n: l10n,
+      tab: tab,
+      conversation: conversation,
+      hostRow: hostRow,
+      knownTitles: knownTitles,
+    );
     final statusOverride = _nonEmpty(hostRow?.status);
     final supportsChat = catalogAgent?.chat ?? true;
     final supportsCli = catalogAgent?.cli ?? true;
@@ -465,6 +522,9 @@ class _AgentConversationViewState extends ConsumerState<AgentConversationView> {
     final terminalEnded =
         terminalState?.phase == TerminalPhase.ended || terminalState?.phase == TerminalPhase.missing;
     final hasLiveTerminal = terminalKey != null && !terminalEnded;
+    final outerScaffold = widget.onOpenDrawer == null ? Scaffold.maybeOf(context) : null;
+    final effectiveOpenDrawer =
+        widget.onOpenDrawer ?? (outerScaffold != null && outerScaffold.hasDrawer ? outerScaffold.openDrawer : null);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dshSystemOverlay(ambient.brightness),
@@ -481,7 +541,7 @@ class _AgentConversationViewState extends ConsumerState<AgentConversationView> {
                   spec: spec,
                   tab: tab,
                   conversation: conversation,
-                  titleOverride: titleOverride,
+                  title: headerTitle,
                   statusOverride: statusOverride,
                   surface: effectiveSurface,
                   supportsChat: supportsChat,
@@ -492,7 +552,7 @@ class _AgentConversationViewState extends ConsumerState<AgentConversationView> {
                   resuming: resuming,
                   showEndedResume:
                       effectiveSurface == 'cli' && conversation != null && terminalEnded && conversation.canResume,
-                  onOpenDrawer: widget.onOpenDrawer,
+                  onOpenDrawer: effectiveOpenDrawer,
                   onSurface: (next) => _selectSurface(tab, next),
                   onSelectModel: canEditModel
                       ? () => unawaited(_pickModel(tab, catalogAgent!, effectiveModel))
@@ -500,15 +560,26 @@ class _AgentConversationViewState extends ConsumerState<AgentConversationView> {
                   onInspectModel: !canEditModel && effectiveModel != null
                       ? () => unawaited(_inspectModel(effectiveModel))
                       : null,
-                  onRefresh: conversation != null && effectiveSurface == 'chat'
-                      ? () {
+                  onRefresh: conversation == null || resuming || starting
+                      ? null
+                      : (effectiveSurface == 'cli' || hasLiveTerminal)
+                      ? () => unawaited(_reloadConversation(tab))
+                      : () {
                           ref.invalidate(agentConversationTranscriptProvider(conversation.id));
                           ref.invalidate(agentConversationHistoryProvider);
-                        }
-                      : null,
+                        },
                   onResume: conversation != null && conversation.canResume
                       ? () => unawaited(_resumeConversation(tab.key))
                       : null,
+                  onActions: () => unawaited(
+                    showAgentConversationActions(
+                      context,
+                      ref,
+                      title: headerTitle,
+                      conversation: actionConversation,
+                      tab: tab,
+                    ),
+                  ),
                 ),
                 Expanded(
                   child: effectiveSurface == 'cli'
@@ -611,7 +682,7 @@ class _AgentConversationHeader extends StatelessWidget {
     required this.spec,
     required this.tab,
     required this.conversation,
-    this.titleOverride,
+    required this.title,
     this.statusOverride,
     required this.surface,
     required this.supportsChat,
@@ -627,12 +698,13 @@ class _AgentConversationHeader extends StatelessWidget {
     required this.onInspectModel,
     required this.onRefresh,
     required this.onResume,
+    required this.onActions,
   });
 
   final ProviderVisualSpec spec;
   final AgentConversationTab tab;
   final AgentConversation? conversation;
-  final String? titleOverride;
+  final String title;
   final String? statusOverride;
   final String surface;
   final bool supportsChat;
@@ -648,6 +720,7 @@ class _AgentConversationHeader extends StatelessWidget {
   final VoidCallback? onInspectModel;
   final VoidCallback? onRefresh;
   final VoidCallback? onResume;
+  final VoidCallback? onActions;
 
   @override
   Widget build(BuildContext context) {
@@ -656,15 +729,6 @@ class _AgentConversationHeader extends StatelessWidget {
     final colors = theme.colorScheme;
     final dsh = DshColors.of(context);
     final providerName = agentDisplayName(tab.agent, l10n);
-    final draftName = conversation == null ? _nonEmpty(tab.displayName) : null;
-    final title = conversation == null
-        ? (draftName ?? providerName)
-        : agentConversationDisplayTitle(
-            agent: tab.agent,
-            conversation: conversation,
-            titleOverride: titleOverride,
-            l10n: l10n,
-          );
     final statusKey = conversation == null ? 'draft' : (statusOverride ?? conversation!.status);
     final statusLabel = _statusLabel(l10n, statusKey);
     final workspaceTail = _basename(effectiveCwd);
@@ -687,27 +751,137 @@ class _AgentConversationHeader extends StatelessWidget {
               builder: (context, constraints) {
                 final rowWidth = constraints.maxWidth;
                 final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-                final fixedKeysWidth =
-                    (onOpenDrawer != null ? 50.0 : 0.0) +
-                    (hasResumeButton
-                        ? 96.0
-                        : hasRefreshButton
-                        ? 50.0
-                        : 0.0);
-                final availableForTitleAndModel = rowWidth - fixedKeysWidth;
-                final compactLayout = rowWidth < 360 || availableForTitleAndModel < 320 * textScale;
+                final compactLayout = rowWidth < 360 || (rowWidth - 50) < 320 * textScale;
                 final gap = compactLayout ? 6.0 : AppSpace.sm;
-                final maxModelWidth = (availableForTitleAndModel * 0.42).clamp(148.0, 220.0);
+                final lead = onOpenDrawer != null ? 42.0 + gap : 0.0;
+                final trailing =
+                    (hasResumeButton
+                        ? gap + 96.0
+                        : hasRefreshButton
+                        ? gap + 42.0
+                        : 0.0) +
+                    (onActions != null ? gap + 42.0 : 0.0);
+                // Room for the title pill beside the chrome controls.
+                final remaining = rowWidth - lead - trailing;
+                // Chrome inside the title pill: brand mark + gap + padding.
+                final pillChrome = compactLayout ? 46.0 : 59.0;
+                // The title must keep a readable line; below this the model
+                // control moves out of the way instead of shrinking the title.
+                final minTitleText = 64.0 * textScale;
+                const modelIcon = 46.0;
+                // A labelled model pill may ellipsize its name, but it must not
+                // take so much that the title disappears (the emulator's ~32px
+                // title box).
+                final labelledModelWidth = (remaining - gap - minTitleText - pillChrome).clamp(88.0, 200.0);
+                String titleModeFor(double pillWidth) => pillWidth - pillChrome >= minTitleText ? 'text' : 'none';
+                // On compact rows the three chrome buttons (model, reload, More)
+                // squeeze the title pill: once it can no longer show a readable
+                // name beside them the title keeps the whole first row and the
+                // controls wrap beneath it. This is what keeps the title visible
+                // on the 274dp emulator and at 320dp with large text.
+                final minTitlePill = compactLayout ? 180.0 : 0.0;
+                double titlePillWidthFor(double modelWidth) => remaining - gap - modelWidth;
+                final labelTitleWidth = titlePillWidthFor(labelledModelWidth);
+                final iconTitleWidth = titlePillWidthFor(modelIcon);
+                // 1) model label + More circle beside the title (roomy rows),
+                // 2) compact model icon + More glyph (phone rows),
+                // 3) chrome controls on a second row, the title keeping the
+                //    whole first row (274dp emulator, 320dp at large text).
+                // Even with no model control the title only gets `remaining`
+                // beside the reload/More/Resume chrome, so validate that width
+                // too instead of forcing a single row that clips the name
+                // (model-less historic conversations at 274dp, and worse with
+                // the 96dp header Resume).
+                final singleWithLabel = hasModelControl
+                    ? (titleModeFor(labelTitleWidth) == 'text' && labelTitleWidth >= minTitlePill)
+                    : (titleModeFor(remaining) == 'text' && remaining >= minTitlePill);
+                final singleWithIcon =
+                    !singleWithLabel &&
+                    hasModelControl &&
+                    titleModeFor(iconTitleWidth) == 'text' &&
+                    iconTitleWidth >= minTitlePill;
+                final stacked = !singleWithLabel && !singleWithIcon;
+                final useModelPill = hasModelControl && singleWithLabel;
+                // The compact model icon must also render when the controls wrap
+                // to the second row, otherwise the model becomes unreachable.
+                final useModelIcon = hasModelControl && (singleWithIcon || stacked);
+                final maxModelWidth = labelledModelWidth;
 
                 final subtitleDetail = showProviderInSubtitle
                     ? (compactLayout || workspaceTail == null ? providerName : '$providerName · $workspaceTail')
                     : workspaceTail;
                 final subtitleText = subtitleDetail == null ? statusLabel : '$statusLabel · $subtitleDetail';
 
-                return Row(
-                  children: [
-                    if (onOpenDrawer != null) ...[
-                      SizedBox.square(
+                final titlePill = ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 42),
+                  child: GlassSurface(
+                    tier: GlassTier.chrome,
+                    stadium: true,
+                    grouped: true,
+                    padding: EdgeInsets.symmetric(horizontal: compactLayout ? 12 : 14, vertical: 5),
+                    child: Row(
+                      children: [
+                        if (!compactLayout) ...[
+                          AgentBrandMark(agentId: tab.agent, size: 22),
+                          const SizedBox(width: 9),
+                        ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  if (compactLayout) ...[
+                                    AgentBrandMark(agentId: tab.agent, size: 16),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  Expanded(
+                                    child: Text(
+                                      title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.titleSmall?.copyWith(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.25,
+                                        color: colors.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Row(
+                                children: [
+                                  StatusDot(tone: _statusTone(statusKey), size: 6),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      subtitleText,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        fontSize: 11,
+                                        height: 1.2,
+                                        color: dsh.textTertiary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+
+                final drawerButton = onOpenDrawer == null
+                    ? null
+                    : SizedBox.square(
                         dimension: 42,
                         child: GlassSurface(
                           key: AgentConversationView.drawerButtonKey,
@@ -717,172 +891,149 @@ class _AgentConversationHeader extends StatelessWidget {
                           onTap: onOpenDrawer,
                           child: Tooltip(
                             message: l10n.agentConvOpenDrawer,
-                            child: Center(
-                              child: Icon(AppIcons.menu, size: 20, color: colors.onSurface),
+                            child: Center(child: Icon(AppIcons.menu, size: 20, color: colors.onSurface)),
+                          ),
+                        ),
+                      );
+
+                List<Widget> controls({required bool leadingGap}) => [
+                  if (hasModelControl) ...[
+                    if (leadingGap) SizedBox(width: gap),
+                    if (useModelPill)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: 42, maxWidth: maxModelWidth),
+                        child: GlassSurface(
+                          key: canSelectModel ? AgentConversationView.modelSelectorKey : null,
+                          tier: GlassTier.chrome,
+                          stadium: true,
+                          grouped: true,
+                          onTap: canSelectModel ? onSelectModel : onInspectModel,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          child: Tooltip(
+                            message: modelTooltip,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    modelLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      fontSize: 12.5,
+                                      fontWeight: canSelectModel ? FontWeight.w600 : FontWeight.w500,
+                                      color: colors.onSurface,
+                                    ),
+                                  ),
+                                ),
+                                if (canSelectModel) ...[
+                                  const SizedBox(width: 3),
+                                  Icon(AppIcons.expand, size: 15, color: colors.onSurfaceVariant),
+                                ],
+                              ],
                             ),
                           ),
                         ),
                       ),
-                      SizedBox(width: gap),
-                    ],
-                    Expanded(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 42),
+                    if (useModelIcon)
+                      _CompactModelButton(
+                        canSelectModel: canSelectModel,
+                        tooltip: modelTooltip,
+                        onTap: canSelectModel ? onSelectModel : onInspectModel,
+                      ),
+                  ],
+                  if (hasResumeButton) ...[
+                    SizedBox(width: gap),
+                    FilledButton(
+                      key: AgentConversationView.resumeButtonKey,
+                      onPressed: resuming ? null : onResume,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.primary,
+                        foregroundColor: colors.onPrimary,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        minimumSize: const Size(0, 38),
+                        shape: const StadiumBorder(),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: resuming
+                          ? SizedBox.square(
+                              dimension: 14,
+                              child: CircularProgressIndicator(strokeWidth: 1.8, color: colors.onPrimary),
+                            )
+                          : Text(
+                              l10n.agentConvResumeAction,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                    ),
+                  ] else if (hasRefreshButton) ...[
+                    SizedBox(width: gap),
+                    SizedBox.square(
+                      dimension: 42,
+                      child: GlassSurface(
+                        key: AgentConversationView.refreshButtonKey,
+                        tier: GlassTier.chrome,
+                        circle: true,
+                        grouped: true,
+                        onTap: onRefresh,
+                        child: Tooltip(
+                          message: l10n.agentConvReload,
+                          child: Center(child: Icon(AppIcons.refresh, size: 18, color: colors.onSurfaceVariant)),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (onActions != null) ...[
+                    SizedBox(width: gap),
+                    SizedBox.square(
+                      dimension: 42,
+                      child: Semantics(
+                        button: true,
+                        label: l10n.commonMore,
+                        onTap: onActions,
+                        excludeSemantics: true,
                         child: GlassSurface(
+                          key: AgentConversationView.actionsButtonKey,
                           tier: GlassTier.chrome,
-                          stadium: true,
+                          circle: true,
                           grouped: true,
-                          padding: EdgeInsets.symmetric(horizontal: compactLayout ? 12 : 14, vertical: 5),
-                          child: Row(
-                            children: [
-                              if (!compactLayout) ...[
-                                AgentBrandMark(agentId: tab.agent, size: 22),
-                                const SizedBox(width: 9),
-                              ],
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        if (compactLayout) ...[
-                                          AgentBrandMark(agentId: tab.agent, size: 16),
-                                          const SizedBox(width: 6),
-                                        ],
-                                        Expanded(
-                                          child: Text(
-                                            title,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.titleSmall?.copyWith(
-                                              fontSize: 14.5,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.25,
-                                              color: colors.onSurface,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Row(
-                                      children: [
-                                        StatusDot(tone: _statusTone(statusKey), size: 6),
-                                        const SizedBox(width: 5),
-                                        Flexible(
-                                          child: Text(
-                                            subtitleText,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.labelSmall?.copyWith(
-                                              fontSize: 11,
-                                              height: 1.2,
-                                              color: dsh.textTertiary,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                          onTap: onActions,
+                          child: Tooltip(
+                            message: l10n.commonMore,
+                            child: Center(child: Icon(AppIcons.more, size: 20, color: colors.onSurface)),
                           ),
                         ),
                       ),
                     ),
-                    if (hasModelControl) ...[
-                      SizedBox(width: gap),
-                      if (compactLayout)
-                        _CompactModelButton(
-                          canSelectModel: canSelectModel,
-                          tooltip: modelTooltip,
-                          onTap: canSelectModel ? onSelectModel : onInspectModel,
-                        )
-                      else
-                        Flexible(
-                          flex: 0,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(minHeight: 42, maxWidth: maxModelWidth),
-                            child: GlassSurface(
-                              key: canSelectModel ? AgentConversationView.modelSelectorKey : null,
-                              tier: GlassTier.chrome,
-                              stadium: true,
-                              grouped: true,
-                              onTap: canSelectModel ? onSelectModel : onInspectModel,
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              child: Tooltip(
-                                message: modelTooltip,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        modelLabel,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.labelMedium?.copyWith(
-                                          fontSize: 12.5,
-                                          fontWeight: canSelectModel ? FontWeight.w600 : FontWeight.w500,
-                                          color: colors.onSurface,
-                                        ),
-                                      ),
-                                    ),
-                                    if (canSelectModel) ...[
-                                      const SizedBox(width: 3),
-                                      Icon(AppIcons.expand, size: 15, color: colors.onSurfaceVariant),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                    if (hasResumeButton) ...[
-                      SizedBox(width: gap),
-                      FilledButton(
-                        key: AgentConversationView.resumeButtonKey,
-                        onPressed: resuming ? null : onResume,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: colors.primary,
-                          foregroundColor: colors.onPrimary,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          minimumSize: const Size(0, 38),
-                          shape: const StadiumBorder(),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: resuming
-                            ? SizedBox.square(
-                                dimension: 14,
-                                child: CircularProgressIndicator(strokeWidth: 1.8, color: colors.onPrimary),
-                              )
-                            : Text(
-                                l10n.agentConvResumeAction,
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                              ),
+                  ],
+                ];
+
+                if (stacked) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          if (drawerButton != null) ...[drawerButton, SizedBox(width: gap)],
+                          Expanded(child: titlePill),
+                        ],
                       ),
-                    ] else if (hasRefreshButton) ...[
-                      SizedBox(width: gap),
-                      SizedBox.square(
-                        dimension: 42,
-                        child: GlassSurface(
-                          key: AgentConversationView.refreshButtonKey,
-                          tier: GlassTier.chrome,
-                          circle: true,
-                          grouped: true,
-                          onTap: onRefresh,
-                          child: Tooltip(
-                            message: l10n.agentConvRefreshTranscript,
-                            child: Center(
-                              child: Icon(AppIcons.refresh, size: 18, color: colors.onSurfaceVariant),
-                            ),
-                          ),
+                      if (controls(leadingGap: false).isNotEmpty) ...[
+                        SizedBox(height: gap),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: controls(leadingGap: false),
                         ),
-                      ),
+                      ],
                     ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    if (drawerButton != null) ...[drawerButton, SizedBox(width: gap)],
+                    Expanded(child: titlePill),
+                    ...controls(leadingGap: true),
                   ],
                 );
               },
@@ -1879,6 +2030,34 @@ TaskTerminalKey? _terminalKeyFor(AgentConversation? conversation) {
   final terminalId = _nonEmpty(conversation.terminalId);
   if (leadId == null || terminalId == null) return null;
   return (leadId: leadId, terminalId: terminalId);
+}
+
+String _resolveHeaderTitle({
+  required L10n l10n,
+  required AgentConversationTab tab,
+  required AgentConversation? conversation,
+  required AgentConversation? hostRow,
+  required Map<String, String> knownTitles,
+}) {
+  final providerName = agentDisplayName(tab.agent, l10n);
+  if (conversation == null) {
+    return _nonEmpty(tab.displayName) ?? providerName;
+  }
+  final liveConv = hostRow ?? conversation;
+  final known = _nonEmpty(knownTitles[conversation.id]);
+  if (known != null && known != liveConv.title.trim()) {
+    return known;
+  }
+  final hostCustom = _nonEmpty(hostRow?.customTitle);
+  if (hostCustom != null) return hostCustom;
+  final tabCustom = _nonEmpty(conversation.customTitle);
+  if (tabCustom != null) return tabCustom;
+  return agentConversationDisplayTitle(
+    agent: tab.agent,
+    conversation: liveConv,
+    titleOverride: known,
+    l10n: l10n,
+  );
 }
 
 String? _nonEmpty(String? raw) {

@@ -181,11 +181,12 @@ class _RecordedCreate {
 }
 
 class _RecordedResume {
-  const _RecordedResume({required this.id, required this.requestId, required this.surface});
+  const _RecordedResume({required this.id, required this.requestId, required this.surface, this.restart = false});
 
   final String id;
   final String requestId;
   final String surface;
+  final bool restart;
 }
 
 class _FakeAgentConversationBackend implements AgentConversationBackend {
@@ -212,6 +213,7 @@ class _FakeAgentConversationBackend implements AgentConversationBackend {
 
   final createCalls = <_RecordedCreate>[];
   final resumeCalls = <_RecordedResume>[];
+  final deleteCalls = <({String id, String requestId})>[];
   final transcriptCalls = <String>[];
   int _seq = 1;
 
@@ -265,8 +267,13 @@ class _FakeAgentConversationBackend implements AgentConversationBackend {
   }
 
   @override
-  Future<AgentConversation> resume(String id, {required String requestId, String surface = 'chat'}) async {
-    final call = _RecordedResume(id: id, requestId: requestId, surface: surface);
+  Future<AgentConversation> resume(
+    String id, {
+    required String requestId,
+    String surface = 'chat',
+    bool restart = false,
+  }) async {
+    final call = _RecordedResume(id: id, requestId: requestId, surface: surface, restart: restart);
     resumeCalls.add(call);
     if (onResume != null) return onResume!(call);
     return AgentConversation(
@@ -280,6 +287,27 @@ class _FakeAgentConversationBackend implements AgentConversationBackend {
       terminalId: 'pty-resumed-1',
       canResume: true,
     );
+  }
+
+  @override
+  Future<bool> supportsManagement() async => false;
+
+  @override
+  Future<AgentConversation> update(
+    String id, {
+    required String requestId,
+    String? title,
+    bool? pinned,
+    bool? archived,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<String> renameNativeSession(String sessionId, String title) => throw UnimplementedError();
+
+  @override
+  Future<void> delete(String id, {required String requestId}) async {
+    deleteCalls.add((id: id, requestId: requestId));
+    historyRows.removeWhere((row) => row.id == id);
   }
 
   @override
@@ -624,11 +652,31 @@ void main() {
       final liveState = container.read(taskTerminalProvider((leadId: ownerId, terminalId: terminalId)));
       expect(liveState.terminal.buffer.getText(), contains('STREAM_RAW_OK'));
 
+      backend.onResume = (call) async => AgentConversation(
+        id: call.id,
+        agent: 'claude',
+        title: 'Live Claude',
+        cwd: '/repo/app',
+        status: 'running',
+        updatedAt: DateTime.utc(2026, 11, 21, 7, 11),
+        model: 'claude-sonnet-4-5',
+        ownerSessionId: ownerId,
+        terminalId: terminalId,
+        canResume: true,
+      );
+      await tester.tap(find.byKey(AgentConversationView.refreshButtonKey));
+      await _settle(tester);
+      expect(terminal.attaches.map((a) => a.id), [terminalId, terminalId]);
+      expect(terminal.attaches.last.written, isEmpty);
+      expect(backend.createCalls, isEmpty);
+      expect(backend.resumeCalls, hasLength(1));
+      expect(backend.resumeCalls.single.restart, isTrue);
+
       // Switch back to Chat and simulate write refusal (taken by another client).
       await tester.tap(find.byKey(AgentConversationView.surfaceChatKey));
       await _settle(tester);
 
-      sharedAttach.state(_terminalInfoJson(terminalId, state: 'running'), writable: false);
+      terminal.attaches.last.state(_terminalInfoJson(terminalId, state: 'running'), writable: false);
       await _settle(tester);
       expect(find.text(AppLocale.l10n.collabTerminalTakeControl), findsOneWidget);
 
@@ -1384,6 +1432,223 @@ void main() {
     );
   });
 
+  group('Compact header keeps the title visible beside chrome on real phone widths', () {
+    // Regression for the signed 274dp build where the title line vanished and
+    // the pill showed only the status: the title must stay readable with the
+    // drawer, model, reload, and More controls all still reachable, on BOTH the
+    // chat and CLI surfaces (they share one header).
+    Future<void> expectVisibleHeader(
+      WidgetTester tester, {
+      required Size logicalSize,
+      required double textScale,
+      required String title,
+    }) async {
+      final backend = _FakeAgentConversationBackend(
+        agents: const [_codexAgent],
+        transcripts: {
+          'conv-visible': const [
+            CollaborationItem(id: 'm1', kind: 'assistant', title: '', text: 'Visible body'),
+          ],
+        },
+      );
+      final terminal = _FakeTerminalBackend(screens: const {'pty-visible': 'codex>\r\n'});
+      final container = await _pumpViewApp(
+        tester,
+        home: MediaQuery(
+          data: MediaQueryData(size: logicalSize, textScaler: TextScaler.linear(textScale)),
+          child: _WorkbenchTestHost(onOpenDrawer: () {}),
+        ),
+        overrides: _overrides(backend: backend, terminal: terminal),
+        logicalSize: logicalSize,
+      );
+      container.read(agentWorkbenchProvider.notifier).open(
+        AgentConversation(
+          id: 'conv-visible',
+          agent: 'codex',
+          title: title,
+          cwd: '/repo/dsh-Go',
+          status: 'running',
+          updatedAt: DateTime.utc(2026, 11, 22, 9, 0),
+          model: _codexAgent.model,
+          ownerSessionId: 'owner-visible',
+          terminalId: 'pty-visible',
+          canResume: true,
+        ),
+      );
+      await _settle(tester);
+
+      final l10n = AppLocale.l10n;
+      final header = find.byKey(AgentConversationView.headerKey('codex'));
+      expect(header, findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Every chrome control remains reachable on the compact header.
+      expect(find.byKey(AgentConversationView.drawerButtonKey), findsOneWidget);
+      expect(find.byKey(AgentConversationView.refreshButtonKey), findsOneWidget);
+      expect(find.byKey(AgentConversationView.actionsButtonKey), findsOneWidget);
+      expect(
+        find.descendant(of: header, matching: find.byTooltip(l10n.viewModelLabel(_codexAgent.model!))),
+        findsOneWidget,
+      );
+
+      void expectTitleVisible(String where) {
+        final titleFinder = find.descendant(of: header, matching: find.text(title));
+        expect(titleFinder, findsOneWidget, reason: 'title missing on $where at $logicalSize');
+        final size = tester.getSize(titleFinder);
+        expect(
+          size.width,
+          greaterThan(40),
+          reason: 'title collapsed to an unreadable width on $where at $logicalSize x$textScale',
+        );
+        expect(
+          size.height,
+          greaterThan(8),
+          reason: 'title collapsed to an unreadable height on $where at $logicalSize x$textScale',
+        );
+        final rect = tester.getRect(titleFinder);
+        expect(rect.overlaps(tester.getRect(header)), isTrue);
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(logicalSize.width));
+      }
+
+      expectTitleVisible('chat');
+
+      // The same shared header must keep the title on the CLI surface.
+      await tester.tap(find.byKey(AgentConversationView.surfaceCliKey));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(AgentConversationView.actionsButtonKey), findsOneWidget);
+      expect(find.byKey(AgentConversationView.refreshButtonKey), findsOneWidget);
+      expectTitleVisible('CLI');
+    }
+
+    testWidgets('274dp portrait keeps the title visible in chat and CLI', (tester) async {
+      await expectVisibleHeader(
+        tester,
+        logicalSize: const Size(274, 610),
+        textScale: 1.0,
+        title: 'Larch-4N visible title',
+      );
+    });
+
+    testWidgets('320dp with large text keeps the title visible in chat and CLI', (tester) async {
+      await expectVisibleHeader(
+        tester,
+        logicalSize: const Size(320, 610),
+        textScale: 1.3,
+        title: 'Larch-4N visible title',
+      );
+    });
+
+    // A restored historic conversation whose catalog has no model/default still
+    // only gets `remaining` width beside reload/More. The header must validate
+    // that width (not force a single row) or the title clips to ~38dp at 274dp.
+    testWidgets('274dp model-less historic conversation keeps the title visible in chat and CLI', (tester) async {
+      const modelLessAgent = AgentConversationAgent(id: 'codex', chat: true, cli: true);
+      final backend = _FakeAgentConversationBackend(
+        agents: const [modelLessAgent],
+        transcripts: {
+          'conv-nomodel': const [
+            CollaborationItem(id: 'm1', kind: 'assistant', title: '', text: 'Historic body'),
+          ],
+        },
+      );
+      final container = await _pumpViewApp(
+        tester,
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(274, 610), textScaler: TextScaler.linear(1.0)),
+          child: _WorkbenchTestHost(onOpenDrawer: () {}),
+        ),
+        overrides: _overrides(backend: backend),
+        logicalSize: const Size(274, 610),
+      );
+      container.read(agentWorkbenchProvider.notifier).open(
+        AgentConversation(
+          id: 'conv-nomodel',
+          agent: 'codex',
+          title: 'Larch-4N historic no model',
+          cwd: '/repo/dsh-Go',
+          status: 'idle',
+          updatedAt: DateTime.utc(2026, 11, 22, 10, 0),
+          canResume: true,
+        ),
+      );
+      await _settle(tester);
+
+      final header = find.byKey(AgentConversationView.headerKey('codex'));
+      expect(header, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      // No model control because the catalog exposes no model or default.
+      expect(find.descendant(of: header, matching: find.byIcon(AppIcons.model)), findsNothing);
+      expect(find.byKey(AgentConversationView.refreshButtonKey), findsOneWidget);
+      expect(find.byKey(AgentConversationView.actionsButtonKey), findsOneWidget);
+
+      void expectTitleVisible(String where) {
+        final titleFinder = find.descendant(of: header, matching: find.text('Larch-4N historic no model'));
+        expect(titleFinder, findsOneWidget, reason: 'title missing on $where');
+        final size = tester.getSize(titleFinder);
+        expect(size.width, greaterThan(40), reason: 'title clipped to $size on $where');
+        expect(size.height, greaterThan(8));
+      }
+
+      expectTitleVisible('chat');
+
+      await tester.tap(find.byKey(AgentConversationView.surfaceCliKey));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expectTitleVisible('CLI');
+    });
+
+    // The 96dp header Resume is the worst case: with no model control the old
+    // single-row title left ~6dp. Stacking keeps the name readable.
+    testWidgets('274dp model-less CLI historic with header Resume keeps the title visible', (tester) async {
+      const modelLessAgent = AgentConversationAgent(id: 'codex', chat: true, cli: true);
+      final backend = _FakeAgentConversationBackend(
+        agents: const [modelLessAgent],
+        transcripts: {'conv-end': const []},
+      );
+      final terminal = _FakeTerminalBackend();
+      terminal.host['pty-end'] = _terminalInfoJson('pty-end', state: 'exited', exitCode: 0);
+      final container = await _pumpViewApp(
+        tester,
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(274, 610), textScaler: TextScaler.linear(1.0)),
+          child: _WorkbenchTestHost(onOpenDrawer: () {}),
+        ),
+        overrides: _overrides(backend: backend, terminal: terminal),
+        logicalSize: const Size(274, 610),
+      );
+      container.read(agentWorkbenchProvider.notifier).open(
+        AgentConversation(
+          id: 'conv-end',
+          agent: 'codex',
+          title: 'Larch-4N ended resume',
+          cwd: '/repo/dsh-Go',
+          status: 'idle',
+          updatedAt: DateTime.utc(2026, 11, 22, 10, 5),
+          ownerSessionId: 'owner-end',
+          terminalId: 'pty-end',
+          canResume: true,
+        ),
+      );
+      await _settle(tester);
+
+      await tester.tap(find.byKey(AgentConversationView.surfaceCliKey));
+      await _settle(tester);
+
+      final header = find.byKey(AgentConversationView.headerKey('codex'));
+      expect(find.byKey(AgentConversationView.resumeButtonKey), findsOneWidget);
+      expect(find.descendant(of: header, matching: find.byIcon(AppIcons.model)), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      final titleFinder = find.descendant(of: header, matching: find.text('Larch-4N ended resume'));
+      expect(titleFinder, findsOneWidget);
+      final size = tester.getSize(titleFinder);
+      expect(size.width, greaterThan(40), reason: 'title clipped to $size with header Resume');
+      expect(size.height, greaterThan(8));
+    });
+  });
+
   group('Header host history status sync without copying control fields', () {
     testWidgets(
       'header shows current host idle status over cached running without copying differing terminalId or changing Resume behavior',
@@ -1848,5 +2113,44 @@ void main() {
         expect(container.read(agentWorkbenchProvider).activeTab?.conversation?.id, 'conv-cli-fresh');
       },
     );
+  });
+
+  group('Host-refused explicit title surfaces one localized notice', () {
+    testWidgets('visible conversation shows shellRenameFailed once then acknowledges', (tester) async {
+      final backend = _FakeAgentConversationBackend(
+        agents: const [_codexAgent],
+        transcripts: {'conv-rej': const []},
+      );
+      final container = await _pumpViewApp(
+        tester,
+        home: const _WorkbenchTestHost(),
+        overrides: _overrides(backend: backend),
+      );
+      container.read(agentWorkbenchProvider.notifier).open(
+        AgentConversation(
+          id: 'conv-rej',
+          agent: 'codex',
+          title: 'Prompt-derived title',
+          cwd: '/repo/dsh-Go',
+          status: 'idle',
+          updatedAt: DateTime.utc(2026, 11, 22, 9, 30),
+          model: _codexAgent.model,
+          canResume: false,
+        ),
+      );
+      await _settle(tester);
+
+      // The state owner reports the host's refusal of the user's chosen name.
+      container.read(agentConversationTitleRejectionsProvider.notifier).report('conv-rej');
+      await _settle(tester);
+
+      // The visible view localizes it once and claims it so it cannot repeat.
+      expect(find.text(AppLocale.l10n.shellRenameFailed), findsOneWidget);
+      expect(container.read(agentConversationTitleRejectionsProvider), isEmpty);
+
+      // A rebuild must not surface the notice again.
+      await _settle(tester);
+      expect(find.text(AppLocale.l10n.shellRenameFailed), findsOneWidget);
+    });
   });
 }

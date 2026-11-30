@@ -6,19 +6,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'connection_state.dart';
+import 'drawer_view_state.dart' show drawerAgentMemberKey, drawerViewProvider;
 import 'hosts_state.dart';
 import 'new_chat_modes.dart';
 import 'read_list_cache.dart';
 import 'read_list_epoch.dart';
 import 'read_list_identity.dart';
-import 'sessions_state.dart' show currentSessionProvider;
-import 'workspaces_state.dart' show selectedWorkspaceProvider;
+import 'sessions_state.dart'
+    show currentSessionProvider, localWorkspaceDir, recentWorkspaceForNewChatProvider, sessionsProvider;
+import 'workspaces_state.dart' show selectedWorkspaceProvider, workspacesProvider;
 
 class AgentHistoryQuery {
-  const AgentHistoryQuery({this.cwd, this.scope = 'workspace', this.agent, this.query, this.cursor});
+  const AgentHistoryQuery({
+    this.cwd,
+    this.scope = 'workspace',
+    this.agent,
+    this.query,
+    this.cursor,
+    this.archived = false,
+  });
 
   final String? cwd, agent, query, cursor;
   final String scope;
+  final bool archived;
 
   @override
   bool operator ==(Object other) =>
@@ -27,10 +37,11 @@ class AgentHistoryQuery {
       scope == other.scope &&
       agent == other.agent &&
       query == other.query &&
-      cursor == other.cursor;
+      cursor == other.cursor &&
+      archived == other.archived;
 
   @override
-  int get hashCode => Object.hash(cwd, scope, agent, query, cursor);
+  int get hashCode => Object.hash(cwd, scope, agent, query, cursor, archived);
 }
 
 /// Shared current-host history query used by open-conversation UI surfaces
@@ -61,10 +72,16 @@ String? agentConversationTitleFromPrompt(String? prompt, String agent, {int maxC
 }
 
 /// Process-local, host+identity-scoped map of conversation ID -> display title
-/// derived from authoritative current-host history or first prompt on start.
-/// Never persisted to SharedPreferences and never holds control fields.
+/// derived from authoritative current-host history, explicit user renames, or
+/// first prompt on start. Never persisted to SharedPreferences and never holds
+/// control fields.
 class AgentConversationTitlesController extends Notifier<Map<String, String>> {
   final _hostConfirmed = <String>{};
+
+  /// Conversation IDs with an explicit user-assigned draft rename still awaiting
+  /// host confirmation. Cleared on host confirmation, permanent failure, tab
+  /// close, manual rename, or owner/backend rebuild.
+  final _pendingExplicit = <String>{};
 
   @override
   Map<String, String> build() {
@@ -72,14 +89,19 @@ class AgentConversationTitlesController extends Notifier<Map<String, String>> {
     ref.watch(readListIdentityProvider);
     ref.watch(agentConversationBackendProvider);
     _hostConfirmed.clear();
+    _pendingExplicit.clear();
     return const {};
   }
 
   void observeHostRows(Iterable<AgentConversation> rows) {
     Map<String, String>? next;
     for (final row in rows) {
-      if (isPlaceholderAgentConversationTitle(row.title, row.agent)) continue;
-      final title = row.title.trim();
+      if (_pendingExplicit.contains(row.id)) continue;
+      final custom = row.customTitle?.trim();
+      final title = (custom != null && custom.isNotEmpty)
+          ? custom
+          : (!isPlaceholderAgentConversationTitle(row.title, row.agent) ? row.title.trim() : null);
+      if (title == null) continue;
       _hostConfirmed.add(row.id);
       if ((next ?? state)[row.id] != title) {
         next ??= Map<String, String>.of(state);
@@ -89,8 +111,60 @@ class AgentConversationTitlesController extends Notifier<Map<String, String>> {
     if (next != null) state = Map.unmodifiable(next);
   }
 
+  void observePendingTitle(String id, String title) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    _pendingExplicit.add(id);
+    if (state[id] == trimmed) return;
+    state = Map.unmodifiable({...state, id: trimmed});
+  }
+
+  /// Keeps a user-assigned name after the host refused to apply it. The title
+  /// is shown locally without claiming host confirmation, so a real host title
+  /// found later still takes precedence.
+  void retainLocalTitle(String id, String title) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    _pendingExplicit.remove(id);
+    _hostConfirmed.remove(id);
+    if (state[id] == trimmed) return;
+    state = Map.unmodifiable({...state, id: trimmed});
+  }
+
+  void confirmExplicitTitle(String id, String title, {String? aliasId}) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    _pendingExplicit.remove(id);
+    _hostConfirmed.add(id);
+    Map<String, String>? next;
+    if (state[id] != trimmed) {
+      next = Map<String, String>.of(state)..[id] = trimmed;
+    }
+    if (aliasId != null && aliasId != id) {
+      _pendingExplicit.remove(aliasId);
+      _hostConfirmed.add(aliasId);
+      if ((next ?? state)[aliasId] != trimmed) {
+        next ??= Map<String, String>.of(state);
+        next[aliasId] = trimmed;
+      }
+    }
+    if (next != null) state = Map.unmodifiable(next);
+  }
+
+  void clearPendingTitle(String id) {
+    _pendingExplicit.remove(id);
+  }
+
+  void forget(String id) {
+    _hostConfirmed.remove(id);
+    _pendingExplicit.remove(id);
+    if (!state.containsKey(id)) return;
+    final next = Map<String, String>.of(state)..remove(id);
+    state = Map.unmodifiable(next);
+  }
+
   void observePrompt(String id, String agent, String? prompt) {
-    if (_hostConfirmed.contains(id)) return;
+    if (_hostConfirmed.contains(id) || _pendingExplicit.contains(id)) return;
     final title = agentConversationTitleFromPrompt(prompt, agent);
     if (title == null || state[id] == title) return;
     state = Map.unmodifiable({...state, id: title});
@@ -101,6 +175,47 @@ final agentConversationTitlesProvider = NotifierProvider<AgentConversationTitles
   AgentConversationTitlesController.new,
 );
 
+/// Conversation IDs whose explicit user title the host refused to apply. A
+/// surface that shows the conversation reports it once with
+/// [AgentTitleRejectionsController.acknowledge] and localizes it there with
+/// the existing `shellRenameFailed` copy; state never carries user-facing
+/// words. Process-local, never persisted.
+class AgentTitleRejectionsController extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    ref.watch(activeHostProvider);
+    ref.watch(readListIdentityProvider);
+    return const {};
+  }
+
+  void report(String id) {
+    if (state.contains(id)) return;
+    state = Set.unmodifiable({...state, id});
+  }
+
+  /// True when [id] was reported and no surface has shown it yet; claiming it
+  /// marks it shown. Notifier listeners never call this, so a rebuild does not
+  /// consume the notice before a visible surface reads it.
+  bool acknowledge(String id) {
+    if (!state.contains(id)) return false;
+    state = Set.unmodifiable({...state}..remove(id));
+    return true;
+  }
+
+  void forget(String id) {
+    if (!state.contains(id)) return;
+    state = Set.unmodifiable({...state}..remove(id));
+  }
+}
+
+final agentConversationTitleRejectionsProvider = NotifierProvider<AgentTitleRejectionsController, Set<String>>(
+  AgentTitleRejectionsController.new,
+);
+
+/// Bridge capability advertising external conversation rename, pin, archive,
+/// restore, and archived history listing (`GET /dsh-go/v1/capabilities`).
+const agentConversationManagementCapability = 'agent-conversation-management';
+
 /// Operations on one connected host. Override [agentConversationBackendProvider] in tests.
 class AgentConversationBackend {
   const AgentConversationBackend(this._client);
@@ -108,12 +223,19 @@ class AgentConversationBackend {
 
   Future<List<AgentConversationAgent>?> catalog() => _client.agentConversationCatalog();
 
+  Future<bool> supportsManagement() async {
+    if (!_client.canReachDshGo) return false;
+    final caps = await _client.readDshGoBridgeCapabilities();
+    return caps?.capabilities.contains(agentConversationManagementCapability) == true;
+  }
+
   Future<AgentConversationPage> history(AgentHistoryQuery query) => _client.agentConversationHistory(
     cwd: query.cwd,
     scope: query.scope,
     agent: query.agent,
     query: query.query,
     cursor: query.cursor,
+    archived: query.archived,
   );
 
   Future<AgentConversation> create({
@@ -134,8 +256,31 @@ class AgentConversationBackend {
     prompt: prompt,
   );
 
-  Future<AgentConversation> resume(String id, {required String requestId, String surface = 'chat'}) =>
-      _client.resumeAgentConversation(id, requestId: requestId, surface: surface);
+  Future<AgentConversation> resume(
+    String id, {
+    required String requestId,
+    String surface = 'chat',
+    bool restart = false,
+  }) => _client.resumeAgentConversation(id, requestId: requestId, surface: surface, restart: restart);
+
+  Future<AgentConversation> update(
+    String id, {
+    required String requestId,
+    String? title,
+    bool? pinned,
+    bool? archived,
+  }) => _client.updateAgentConversation(
+    id,
+    requestId: requestId,
+    title: title,
+    pinned: pinned,
+    archived: archived,
+  );
+
+  Future<String> renameNativeSession(String sessionId, String title) => _client.renameSession(sessionId, title);
+
+  Future<void> delete(String id, {required String requestId}) =>
+      _client.deleteAgentConversation(id, requestId: requestId);
 
   Future<List<CollaborationItem>> transcript(String id) => _client.agentConversationTranscript(id);
 }
@@ -168,11 +313,48 @@ final agentCliManagementProvider = Provider<Future<void> Function(String, AgentC
   };
 });
 
+final agentCliStatusProvider = Provider<Future<AgentCliOperationStatus?> Function(String)?>((ref) {
+  ref.watch(verifiedHostPreferenceIdentityProvider);
+  ref.watch(readListCredentialEpochProvider);
+  final client = ref.watch(_agentConversationClientProvider);
+  if (client == null) return null;
+  return client.agentCliStatus;
+});
+
 const _offline = DshRemoteException('unavailable', 'Not connected to host');
 
 final agentConversationCatalogProvider = FutureProvider.autoDispose<List<AgentConversationAgent>?>((ref) {
   return (ref.watch(agentConversationBackendProvider) ?? (throw _offline)).catalog();
 });
+
+/// Whether the connected host advertises `agent-conversation-management`
+/// (external rename, pin, archive/restore, and archived history listing).
+/// Re-probes on host, identity, backend, and mux generation changes, discarding
+/// any previous owner's capability result during reload.
+class _ManagementSupport extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() async {
+    ref.watch(activeHostProvider);
+    ref.watch(readListIdentityProvider);
+    final backend = ref.watch(agentConversationBackendProvider);
+    if (ref.isReload) {
+      state = const AsyncData(false);
+      state = const AsyncLoading();
+    }
+    if (backend == null) return false;
+    final client = ref.watch(_agentConversationClientProvider);
+    if (client != null) {
+      final ready = client.mux.generations.listen((_) => ref.invalidateSelf());
+      ref.onDispose(() => unawaited(ready.cancel()));
+    }
+    return backend.supportsManagement();
+  }
+}
+
+final agentConversationManagementProvider = AsyncNotifierProvider.autoDispose<_ManagementSupport, bool>(
+  _ManagementSupport.new,
+  retry: (_, _) => null,
+);
 
 /// On reload Riverpod normally retains the last value. History and transcript
 /// consumers render that value during refresh, so discard it on owner changes.
@@ -198,7 +380,10 @@ class _History extends _OwnedRead<AgentConversationPage> {
     final source = backend(const AgentConversationPage(conversations: []));
     final identity = ref.read(readListIdentityProvider);
     final cache = ref.read(readListCacheProvider);
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
     final page = await source.history(query);
+    if (disposed) return page;
     for (final row in page.conversations) {
       cache.stamp(row, identity, source);
     }
@@ -250,11 +435,53 @@ String _surface(String value) {
   return value;
 }
 
+bool _isTransientPendingTitleError(Object error) => switch (error) {
+  DshTransportException() || DshCarrierLostException() || DshClosedException() => true,
+  DshHttpException(:final statusCode) => statusCode == 401 || statusCode == 408 || statusCode == 429 || statusCode >= 500,
+  DshRemoteException(:final code) => const {
+    'unavailable',
+    'host-unavailable',
+    'agent-conversations-unavailable',
+    'gateway/internal',
+    'session/agent-busy',
+    'session/writer-held',
+    'dsh-go/http-401',
+    'dsh-go/http-500',
+    'dsh-go/http-502',
+    'dsh-go/http-503',
+    'dsh-go/http-504',
+  }.contains(code),
+  _ => false,
+};
+
+AgentConversation _withConversationTitle(AgentConversation row, String title) => AgentConversation(
+  id: row.id,
+  agent: row.agent,
+  title: title,
+  customTitle: row.customTitle,
+  cwd: row.cwd,
+  status: row.status,
+  updatedAt: row.updatedAt,
+  model: row.model,
+  theme: row.theme,
+  nativeId: row.nativeId,
+  ownerSessionId: row.ownerSessionId,
+  terminalId: row.terminalId,
+  leadId: row.leadId,
+  taskId: row.taskId,
+  lastMessage: row.lastMessage,
+  canResume: row.canResume,
+  pinned: row.pinned,
+  archived: row.archived,
+);
+
 class AgentConversationTab {
   const AgentConversationTab({
     required this.key,
     required this.agent,
     this.displayName,
+    this.pendingTitle,
+    this._pendingTitleRequestId,
     this.model,
     this.draftModel,
     this.draftPreset,
@@ -272,8 +499,13 @@ class AgentConversationTab {
 
   final String key, agent, surface, draft;
 
-  /// User-assigned launch profile label, independent of the host conversation title.
+  /// User-assigned launch profile label or draft name, independent of the host conversation title.
   final String? displayName;
+
+  /// Explicit user-assigned draft title (set only via `renameDraft`, never from a
+  /// launch profile label) awaiting host confirmation after first send. Cleared on
+  /// host confirmation, permanent rejection, explicit rename, or tab close.
+  final String? pendingTitle;
 
   /// Full native choices until the first send binds this tab to a session.
   final ModelSelection? draftModel;
@@ -288,11 +520,14 @@ class AgentConversationTab {
       (isNativeDraft || _unsentAlias);
   final String? model, theme, cwd, workspaceId, dshSessionId;
   final AgentConversation? conversation;
+  final String? _pendingTitleRequestId;
   final String? _createRequestId;
   final String? _resumeRequestId;
 
   AgentConversationTab _copy({
     String? displayName,
+    String? Function()? pendingTitle,
+    String? Function()? pendingTitleRequestId,
     String? Function()? model,
     ModelSelection? Function()? draftModel,
     String? Function()? draftPreset,
@@ -308,6 +543,8 @@ class AgentConversationTab {
     key: key,
     agent: agent,
     displayName: displayName ?? this.displayName,
+    pendingTitle: pendingTitle == null ? this.pendingTitle : pendingTitle(),
+    pendingTitleRequestId: pendingTitleRequestId == null ? _pendingTitleRequestId : pendingTitleRequestId(),
     model: row?.model ?? (model == null ? this.model : model()),
     draftModel: row != null || sessionId != null ? null : (draftModel == null ? this.draftModel : draftModel()),
     draftPreset: row != null || sessionId != null ? null : (draftPreset == null ? this.draftPreset : draftPreset()),
@@ -327,6 +564,8 @@ class AgentConversationTab {
     'key': key,
     'agent': agent,
     'displayName': ?displayName,
+    'pendingTitle': ?pendingTitle,
+    'pendingTitleRequestId': ?_pendingTitleRequestId,
     'model': ?model,
     'draftModel': ?draftModel?.toJson(),
     'draftPreset': ?draftPreset,
@@ -352,6 +591,8 @@ class AgentConversationTab {
         'leadId': ?row.leadId,
         'taskId': ?row.taskId,
         'canResume': row.canResume,
+        if (row.pinned) 'pinned': true,
+        if (row.archived) 'archived': true,
       },
     'resumeRequestId': ?_resumeRequestId,
     'createRequestId': ?_createRequestId,
@@ -361,6 +602,8 @@ class AgentConversationTab {
     key: map['key'] as String,
     agent: map['agent'] as String,
     displayName: map['displayName'] as String?,
+    pendingTitle: map['pendingTitle'] as String?,
+    pendingTitleRequestId: map['pendingTitleRequestId'] as String?,
     model: map['model'] as String?,
     draftModel: ModelSelection.fromJson(map['draftModel']),
     draftPreset: map['draftPreset'] as String?,
@@ -557,6 +800,8 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
   _StoredWorkbench? _store;
   int? _retiredNativeRevision;
   final _pending = <String, ({AgentConversationBackend backend, Future<AgentConversation> result})>{};
+  final _pendingTitleFlushes =
+      <String, ({AgentConversationBackend backend, String title, String? requestId, Future<void> task})>{};
 
   @override
   AgentWorkbenchState build() {
@@ -569,6 +814,7 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
     final previous = _store;
     final store = _store = _StoredWorkbench(host, identity, draftOwner);
     _pending.clear();
+    _pendingTitleFlushes.clear();
     final current = owner.read(currentSessionProvider.notifier);
     var revision = current.selectionRevision;
     var observedRevision = revision;
@@ -586,6 +832,27 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
         }
       });
     }
+    StreamSubscription<Object?>? muxGenerations;
+    void watchMux(DshClient? client) {
+      unawaited(muxGenerations?.cancel());
+      muxGenerations = client?.mux.generations.listen((_) {
+        _restorePendingTitlesAndFlush(host: host, identity: identity, store: store);
+      });
+    }
+
+    watchMux(owner.read(_agentConversationClientProvider));
+    owner.listen(_agentConversationClientProvider, (previous, next) {
+      if (!identical(previous, next)) watchMux(next);
+    });
+    owner.listen(agentConversationBackendProvider, (previous, next) {
+      if (next != null && next != previous) {
+        _restorePendingTitlesAndFlush(host: host, identity: identity, store: store);
+      }
+    });
+    owner.onDispose(() {
+      unawaited(muxGenerations?.cancel());
+      muxGenerations = null;
+    });
     unawaited(
       store.load(draftOwner == null ? const [] : verifiedLocalInstallDisplayIdentities(owner)).then((_) {
         if (!owner.mounted ||
@@ -596,6 +863,7 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
         }
         state = store.value;
         if (state.activeTab != null && revision == current.selectionRevision) _syncNative();
+        _restorePendingTitlesAndFlush(host: host, identity: identity, store: store);
       }),
     );
     owner.listen(currentSessionProvider, (_, sessionId) {
@@ -612,6 +880,14 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
           tab.conversation == null &&
           !state.tabs.any((t) => t.dshSessionId == sessionId)) {
         _update(tab.key, (t) => t._copy(sessionId: sessionId));
+        final pendingTitle = tab.pendingTitle?.trim();
+        if (pendingTitle != null && pendingTitle.isNotEmpty) {
+          owner.read(agentConversationTitlesProvider.notifier).observePendingTitle('dsh:$sessionId', pendingTitle);
+          final backend = owner.read(agentConversationBackendProvider);
+          if (backend != null) {
+            unawaited(_flushPendingTitle(tab.key, host: host, identity: identity, store: store, backend: backend));
+          }
+        }
       } else if (state.tabs.isNotEmpty && tab?.dshSessionId != sessionId) {
         _selectNative(sessionId);
       }
@@ -630,6 +906,29 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
     if (tab == null || tab.agent == 'dsh') ref.read(currentSessionProvider.notifier).select(tab?.dshSessionId);
   }
 
+  static String _normWorkspacePath(String value) =>
+      value.trim().replaceAll(r'\', '/').replaceAll(RegExp(r'/+$'), '');
+
+  ({String? cwd, String? workspaceId}) _resolveExternalWorkspace({Workspace? workspace, String? cwd}) {
+    final host = ref.read(activeHostProvider);
+    final conn = readListConnection(ref.read(activeConnectionProvider), host);
+    final registry = ref.read(workspacesProvider).workspaces;
+    workspace ??= ref.read(selectedWorkspaceProvider) ?? ref.read(recentWorkspaceForNewChatProvider);
+    var resolvedCwd = cwd ?? workspace?.path;
+    resolvedCwd ??= host.isLocal ? localWorkspaceDir : conn?.workingDirectory;
+    var resolvedWorkspaceId = (cwd == null || cwd == workspace?.path) ? workspace?.workspaceId : null;
+    if (resolvedWorkspaceId == null && resolvedCwd != null) {
+      final norm = _normWorkspacePath(resolvedCwd);
+      if (norm.isNotEmpty) {
+        final matched = registry.where((w) => _normWorkspacePath(w.path) == norm).toList(growable: false);
+        if (matched.length == 1) {
+          resolvedWorkspaceId = matched.single.workspaceId;
+        }
+      }
+    }
+    return (cwd: resolvedCwd, workspaceId: resolvedWorkspaceId);
+  }
+
   String newDraft(
     AgentConversationAgent agent, {
     String? displayName,
@@ -640,7 +939,16 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
     String? cwd,
     Workspace? workspace,
   }) {
-    workspace ??= ref.read(selectedWorkspaceProvider);
+    final ({String? cwd, String? workspaceId}) resolved;
+    if (agent.id == 'dsh') {
+      workspace ??= ref.read(selectedWorkspaceProvider);
+      resolved = (
+        cwd: cwd ?? workspace?.path,
+        workspaceId: cwd == null || cwd == workspace?.path ? workspace?.workspaceId : null,
+      );
+    } else {
+      resolved = _resolveExternalWorkspace(workspace: workspace, cwd: cwd);
+    }
     final tab = AgentConversationTab(
       key: uuidV4(),
       agent: agent.id,
@@ -651,8 +959,8 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
       unsentAlias: agent.id != 'dsh' && displayName != null,
       theme: agent.theme,
       surface: _surface(surface),
-      cwd: cwd ?? workspace?.path,
-      workspaceId: cwd == null || cwd == workspace?.path ? workspace?.workspaceId : null,
+      cwd: resolved.cwd,
+      workspaceId: resolved.workspaceId,
     );
     _openTab(tab);
     _syncNative();
@@ -700,7 +1008,13 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
       return s._put(
         saved == null
             ? tab
-            : tab._copy(displayName: saved.displayName, draft: saved.draft, resumeId: () => saved._resumeRequestId),
+            : tab._copy(
+                displayName: saved.displayName,
+                pendingTitle: () => saved.pendingTitle,
+                pendingTitleRequestId: () => saved._pendingTitleRequestId,
+                draft: saved.draft,
+                resumeId: () => saved._resumeRequestId,
+              ),
         activate: true,
       );
     });
@@ -716,8 +1030,16 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
   }
 
   void close(String key) {
+    final tab = state._tab(key);
     final active = state.activeKey == key;
     _pending.remove(key);
+    _pendingTitleFlushes.remove(key);
+    if (tab != null && tab.pendingTitle != null) {
+      final targetId = _pendingTitleTargetId(tab);
+      if (targetId != null) {
+        ref.read(agentConversationTitlesProvider.notifier).clearPendingTitle(targetId);
+      }
+    }
     ref.invalidate(draftNewChatModesProvider(key));
     _edit((s) => s._remove(key));
     if (active) _syncNative();
@@ -741,6 +1063,61 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
       final tab = s._tab(key);
       return tab == null ? s : s._put(update(tab));
     });
+  }
+
+  /// Assigns an explicit user title to an unsent draft tab (external or native
+  /// DSH). Unlike launch profile labels passed to [newDraft], this title is
+  /// preserved and sent to the host once first send binds a real conversation.
+  void renameDraft(String key, String title) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    final tab = state._tab(key);
+    if (tab == null || tab.conversation != null || tab.dshSessionId != null) return;
+    final canRecoverAlias = tab.agent != 'dsh' && tab._createRequestId == null && !_pending.containsKey(key);
+    _update(
+      key,
+      (t) => t.conversation != null || t.dshSessionId != null
+          ? t
+          : t._copy(
+              displayName: trimmed,
+              pendingTitle: () => trimmed,
+              pendingTitleRequestId: () => null,
+              unsentAlias: canRecoverAlias ? true : null,
+            ),
+    );
+  }
+
+  /// Reconciles workbench tabs and title overrides after a native DSH session
+  /// rename is confirmed by the host (e.g. from `SessionsController.rename`).
+  void onNativeSessionRenamed(String sessionId, String title) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    final dshId = 'dsh:$sessionId';
+    final matchingKeys = <String>[];
+    String? aliasId;
+    for (final tab in state.tabs) {
+      if (tab.agent == 'dsh' &&
+          (tab.dshSessionId == sessionId ||
+              tab.conversation?.nativeId == sessionId ||
+              tab.conversation?.id == dshId)) {
+        matchingKeys.add(tab.key);
+        if (tab.conversation?.id case final convId? when convId != dshId) {
+          aliasId = convId;
+        }
+      }
+    }
+    for (final key in matchingKeys) {
+      _pendingTitleFlushes.remove(key);
+      _update(
+        key,
+        (t) => t._copy(
+          row: t.conversation == null ? null : _withConversationTitle(t.conversation!, trimmed),
+          pendingTitle: () => null,
+          pendingTitleRequestId: () => null,
+        ),
+      );
+    }
+    ref.read(agentConversationTitlesProvider.notifier).confirmExplicitTitle(dshId, trimmed, aliasId: aliasId);
   }
 
   void setDraftWorkspace(String key, Workspace? workspace) =>
@@ -769,8 +1146,310 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
   Future<AgentConversation> start(String key, {String? prompt, bool newAttempt = false}) =>
       _launch(key, resume: false, prompt: prompt, newAttempt: newAttempt);
   Future<AgentConversation> resume(String key) => _launch(key, resume: true);
+  Future<AgentConversation> reload(String key) => _launch(key, resume: true, restart: true);
 
-  Future<AgentConversation> _launch(String key, {required bool resume, String? prompt, bool newAttempt = false}) async {
+  Future<void> updateConversation(
+    String id, {
+    String? title,
+    bool? pinned,
+    bool? archived,
+  }) async {
+    final trimmedTitle = title?.trim();
+    if (title != null && (trimmedTitle == null || trimmedTitle.isEmpty)) {
+      throw ArgumentError.value(title, 'title', 'Conversation title must not be empty');
+    }
+    if (trimmedTitle == null && pinned == null && archived == null) {
+      throw ArgumentError('At least one conversation field must be updated');
+    }
+    final owner = ref;
+    final host = owner.read(activeHostProvider);
+    final store = _store;
+    final identity = owner.read(readListIdentityProvider);
+    final backend = owner.read(agentConversationBackendProvider) ?? (throw _offline);
+    final updated = await backend.update(
+      id,
+      requestId: uuidV4(),
+      title: trimmedTitle,
+      pinned: pinned,
+      archived: archived,
+    );
+    if (!owner.mounted ||
+        !identical(_store, store) ||
+        host != owner.read(activeHostProvider) ||
+        identity != owner.read(readListIdentityProvider) ||
+        backend != owner.read(agentConversationBackendProvider)) {
+      return;
+    }
+    final titles = owner.read(agentConversationTitlesProvider.notifier);
+    final aliasId = updated.id != id ? id : null;
+    final confirmedCustom = updated.customTitle?.trim();
+    if (confirmedCustom != null && confirmedCustom.isNotEmpty) {
+      titles.confirmExplicitTitle(updated.id, confirmedCustom, aliasId: aliasId);
+    } else if (trimmedTitle != null) {
+      final effective = updated.title.trim().isNotEmpty ? updated.title.trim() : trimmedTitle;
+      titles.confirmExplicitTitle(updated.id, effective, aliasId: aliasId);
+    } else {
+      titles.observeHostRows([updated]);
+    }
+    final matching = state.tabs
+        .where((tab) => tab.conversation?.id == id || tab.conversation?.id == updated.id)
+        .toList(growable: false);
+    if (updated.archived) {
+      for (final tab in matching) {
+        close(tab.key);
+      }
+    } else {
+      final clearPending = trimmedTitle != null || (confirmedCustom != null && confirmedCustom.isNotEmpty);
+      for (final tab in matching) {
+        if (clearPending) _pendingTitleFlushes.remove(tab.key);
+        _update(
+          tab.key,
+          (t) => t._copy(
+            row: updated,
+            pendingTitle: clearPending ? () => null : null,
+            pendingTitleRequestId: clearPending ? () => null : null,
+          ),
+        );
+      }
+    }
+    owner.invalidate(agentConversationHistoryProvider);
+  }
+
+  Future<void> deleteConversation(String id) async {
+    final owner = ref;
+    final host = owner.read(activeHostProvider);
+    final store = _store;
+    final identity = owner.read(readListIdentityProvider);
+    // Folder membership is keyed by the verified account, not the display
+    // identity, and must be dropped only on an acknowledged deletion by the
+    // same owner that asked for it.
+    final prefOwner = owner.read(verifiedHostPreferenceIdentityProvider);
+    final backend = owner.read(agentConversationBackendProvider) ?? (throw _offline);
+    await backend.delete(id, requestId: uuidV4());
+    if (!owner.mounted ||
+        !identical(_store, store) ||
+        host != owner.read(activeHostProvider) ||
+        identity != owner.read(readListIdentityProvider) ||
+        prefOwner != owner.read(verifiedHostPreferenceIdentityProvider) ||
+        backend != owner.read(agentConversationBackendProvider)) {
+      return;
+    }
+    for (final tab in state.tabs.toList(growable: false)) {
+      if (tab.conversation?.id == id) {
+        close(tab.key);
+      }
+    }
+    owner.read(agentConversationTitlesProvider.notifier).forget(id);
+    owner.read(agentConversationTitleRejectionsProvider.notifier).forget(id);
+    if (prefOwner != null) {
+      try {
+        await owner
+            .read(drawerViewProvider.notifier)
+            .forgetSessions(
+              {drawerAgentMemberKey(prefOwner, id)},
+              isCurrent: () =>
+                  owner.mounted && prefOwner == owner.read(verifiedHostPreferenceIdentityProvider),
+            );
+      } catch (_) {
+        // A local folder cleanup failure must not mask an acknowledged deletion.
+      }
+      if (!owner.mounted || prefOwner != owner.read(verifiedHostPreferenceIdentityProvider)) return;
+    }
+    owner.invalidate(agentConversationHistoryProvider);
+    owner.invalidate(agentConversationTranscriptProvider(id));
+  }
+
+  String? _pendingTitleTargetId(AgentConversationTab tab) {
+    if (tab.agent == 'dsh') {
+      final nativeId = tab.dshSessionId ?? tab.conversation?.nativeId;
+      return nativeId == null || nativeId.isEmpty ? null : 'dsh:$nativeId';
+    }
+    return tab.conversation?.id;
+  }
+
+  void _restorePendingTitlesAndFlush({
+    required HostRef host,
+    required ReadListIdentity? identity,
+    required _StoredWorkbench store,
+  }) {
+    if (!ref.mounted ||
+        !identical(_store, store) ||
+        host != ref.read(activeHostProvider) ||
+        identity != ref.read(readListIdentityProvider)) {
+      return;
+    }
+    final backend = ref.read(agentConversationBackendProvider);
+    for (final tab in state.tabs.toList(growable: false)) {
+      final pendingTitle = tab.pendingTitle?.trim();
+      if (pendingTitle == null || pendingTitle.isEmpty) continue;
+      final targetId = _pendingTitleTargetId(tab);
+      if (targetId == null) continue;
+      ref.read(agentConversationTitlesProvider.notifier).observePendingTitle(targetId, pendingTitle);
+      if (backend != null) {
+        unawaited(_flushPendingTitle(tab.key, host: host, identity: identity, store: store, backend: backend));
+      }
+    }
+  }
+
+  Future<void> _flushPendingTitle(
+    String key, {
+    required HostRef host,
+    required ReadListIdentity? identity,
+    required _StoredWorkbench store,
+    required AgentConversationBackend backend,
+  }) async {
+    final owner = ref;
+    bool owned() =>
+        owner.mounted &&
+        identical(_store, store) &&
+        host == owner.read(activeHostProvider) &&
+        identity == owner.read(readListIdentityProvider) &&
+        backend == owner.read(agentConversationBackendProvider);
+    if (!owned()) return;
+    final tab = state._tab(key);
+    final pendingTitle = tab?.pendingTitle?.trim();
+    if (tab == null || pendingTitle == null || pendingTitle.isEmpty) return;
+    final existing = _pendingTitleFlushes[key];
+    if (existing != null &&
+        existing.backend == backend &&
+        existing.title == pendingTitle &&
+        existing.requestId == tab._pendingTitleRequestId) {
+      return existing.task;
+    }
+
+    final isNative = tab.agent == 'dsh';
+    final nativeId = isNative ? (tab.dshSessionId ?? tab.conversation?.nativeId) : null;
+    final convId = isNative ? null : tab.conversation?.id;
+    if (isNative && (nativeId == null || nativeId.isEmpty)) return;
+    if (!isNative && (convId == null || convId.isEmpty)) return;
+
+    var requestId = tab._pendingTitleRequestId;
+    if (!isNative && requestId == null) {
+      requestId = uuidV4();
+      _update(
+        key,
+        (t) => t.pendingTitle?.trim() == pendingTitle ? t._copy(pendingTitleRequestId: () => requestId) : t,
+      );
+    }
+    final targetId = isNative ? 'dsh:$nativeId' : convId!;
+    owner.read(agentConversationTitlesProvider.notifier).observePendingTitle(targetId, pendingTitle);
+
+    late final Future<void> task;
+    task = () async {
+      try {
+        if (isNative) {
+          final confirmed = await backend.renameNativeSession(nativeId!, pendingTitle);
+          if (!owned()) return;
+          final current = state._tab(key);
+          if (current == null ||
+              (current.dshSessionId != nativeId && current.conversation?.nativeId != nativeId) ||
+              current.pendingTitle?.trim() != pendingTitle) {
+            return;
+          }
+          final effectiveTitle = confirmed.trim().isNotEmpty ? confirmed.trim() : pendingTitle;
+          _update(
+            key,
+            (t) => t._copy(
+              row: t.conversation == null ? null : _withConversationTitle(t.conversation!, effectiveTitle),
+              pendingTitle: () => null,
+              pendingTitleRequestId: () => null,
+            ),
+          );
+          owner.read(agentConversationTitlesProvider.notifier).confirmExplicitTitle(
+            targetId,
+            effectiveTitle,
+            aliasId: current.conversation?.id != null && current.conversation!.id != targetId
+                ? current.conversation!.id
+                : null,
+          );
+          if (owner.exists(sessionsProvider)) {
+            unawaited(owner.read(sessionsProvider.notifier).refresh());
+          }
+          owner.invalidate(agentConversationHistoryProvider);
+        } else {
+          final supported = await backend.supportsManagement();
+          if (!owned()) return;
+          final afterProbe = state._tab(key);
+          if (afterProbe == null ||
+              afterProbe.conversation?.id != convId ||
+              afterProbe.pendingTitle?.trim() != pendingTitle ||
+              afterProbe._pendingTitleRequestId != requestId) {
+            return;
+          }
+          if (!supported) {
+            // The host cannot rename external conversations. Keep the chosen
+            // name on this phone and tell a visible surface, rather than
+            // silently falling back to the prompt-derived host title.
+            _update(key, (t) => t._copy(pendingTitle: () => null, pendingTitleRequestId: () => null));
+            final titles = owner.read(agentConversationTitlesProvider.notifier);
+            titles.retainLocalTitle(convId!, pendingTitle);
+            owner.read(agentConversationTitleRejectionsProvider.notifier).report(convId);
+            return;
+          }
+          final updated = await backend.update(convId!, requestId: requestId!, title: pendingTitle);
+          if (!owned()) return;
+          final current = state._tab(key);
+          if (current == null ||
+              (current.conversation?.id != convId && current.conversation?.id != updated.id) ||
+              current.pendingTitle?.trim() != pendingTitle ||
+              current._pendingTitleRequestId != requestId) {
+            return;
+          }
+          _update(
+            key,
+            (t) => t._copy(
+              row: updated,
+              pendingTitle: () => null,
+              pendingTitleRequestId: () => null,
+            ),
+          );
+          final confirmed = updated.customTitle?.trim().isNotEmpty == true
+              ? updated.customTitle!.trim()
+              : (updated.title.trim().isNotEmpty ? updated.title.trim() : pendingTitle);
+          owner.read(agentConversationTitlesProvider.notifier).confirmExplicitTitle(
+            updated.id,
+            confirmed,
+            aliasId: updated.id != convId ? convId : null,
+          );
+          owner.invalidate(agentConversationHistoryProvider);
+        }
+      } catch (error) {
+        if (!owned()) return;
+        if (_isTransientPendingTitleError(error)) return;
+        final current = state._tab(key);
+        if (current != null &&
+            current.pendingTitle?.trim() == pendingTitle &&
+            (isNative || current._pendingTitleRequestId == requestId)) {
+          // The host refused this title for good. Keep the user's name locally
+          // and report the refusal once so a visible surface can say so; the
+          // launched conversation itself stays usable either way.
+          _update(key, (t) => t._copy(pendingTitle: () => null, pendingTitleRequestId: () => null));
+          final titles = owner.read(agentConversationTitlesProvider.notifier);
+          titles.retainLocalTitle(targetId, pendingTitle);
+          owner.read(agentConversationTitleRejectionsProvider.notifier).report(targetId);
+        }
+      } finally {
+        if (_pendingTitleFlushes[key]?.task == task) {
+          _pendingTitleFlushes.remove(key);
+        }
+      }
+    }();
+    _pendingTitleFlushes[key] = (
+      backend: backend,
+      title: pendingTitle,
+      requestId: requestId,
+      task: task,
+    );
+    return task;
+  }
+
+  Future<AgentConversation> _launch(
+    String key, {
+    required bool resume,
+    bool restart = false,
+    String? prompt,
+    bool newAttempt = false,
+  }) async {
     final owner = ref;
     final host = owner.read(activeHostProvider);
     final store = _store;
@@ -785,22 +1464,27 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
     if (pending?.backend == backend) return pending!.result;
 
     // An ordinary retry replays the same receipt, including across a restart.
-    // Only an explicit new attempt abandons that receipt.
-    final requestId = resume ? tab._resumeRequestId ?? uuidV4() : (newAttempt ? uuidV4() : tab._createRequestId ?? key);
+    // Only an explicit new attempt or terminal reload abandons that receipt.
+    final requestId = restart
+        ? uuidV4()
+        : (resume ? tab._resumeRequestId ?? uuidV4() : (newAttempt ? uuidV4() : tab._createRequestId ?? key));
     if (resume) _update(key, (t) => t._copy(resumeId: () => requestId));
     // A lost create response can still own a live terminal on the host. Only
     // the original display identity may reopen that tab and retry its receipt.
     if (!resume && (newAttempt || tab._unsentAlias)) {
       _update(key, (t) => t._copy(unsentAlias: false, createId: () => newAttempt ? requestId : t._createRequestId));
     }
+    final resolvedLaunchWorkspace = !resume && tab.agent != 'dsh' && (tab.cwd == null || tab.workspaceId == null)
+        ? _resolveExternalWorkspace(cwd: tab.cwd)
+        : (cwd: tab.cwd, workspaceId: tab.workspaceId);
     final response = resume
-        ? backend.resume(row!.id, requestId: requestId, surface: tab.surface)
+        ? backend.resume(row!.id, requestId: requestId, surface: tab.surface, restart: restart)
         : backend.create(
             requestId: requestId,
             agent: tab.agent,
             model: tab.model,
-            cwd: tab.cwd,
-            workspaceId: tab.workspaceId,
+            cwd: resolvedLaunchWorkspace.cwd,
+            workspaceId: resolvedLaunchWorkspace.workspaceId ?? tab.workspaceId,
             surface: tab.surface,
             prompt: prompt,
           );
@@ -815,9 +1499,21 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
               _pending[key]?.result != result) {
             throw const DshClosedException('Conversation tab or host changed');
           }
+          final currentTab = state._tab(key);
+          if (currentTab == null) {
+            throw const DshClosedException('Conversation tab or host changed');
+          }
+          final pendingTitle = !resume ? currentTab.pendingTitle?.trim() : null;
+          final hasPendingTitle = pendingTitle != null && pendingTitle.isNotEmpty;
           final titles = owner.read(agentConversationTitlesProvider.notifier);
+          if (hasPendingTitle) {
+            titles.observePendingTitle(created.id, pendingTitle);
+          }
           titles.observeHostRows([created]);
           if (!resume) titles.observePrompt(created.id, created.agent, prompt);
+          final pendingTitleRequestId = hasPendingTitle && created.agent != 'dsh'
+              ? (currentTab._pendingTitleRequestId ?? uuidV4())
+              : null;
           _update(
             key,
             (t) => t._copy(
@@ -825,11 +1521,15 @@ class AgentWorkbenchController extends Notifier<AgentWorkbenchState> {
               draft: !resume && prompt == t.draft ? '' : t.draft,
               createId: () => null,
               resumeId: () => null,
+              pendingTitleRequestId: hasPendingTitle ? () => pendingTitleRequestId : null,
             ),
           );
           if (state.activeKey == key) _syncNative();
           owner.invalidate(agentConversationHistoryProvider);
           owner.invalidate(agentConversationTranscriptProvider(created.id));
+          if (hasPendingTitle) {
+            unawaited(_flushPendingTitle(key, host: host, identity: identity, store: store!, backend: backend));
+          }
           return created;
         })
         .whenComplete(() {

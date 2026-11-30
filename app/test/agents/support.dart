@@ -257,6 +257,7 @@ class LegacyCollaborationBackend implements CollaborationBackend {
     List<String> blockedBy = const [],
     bool write = false,
     String? sourceTaskId,
+    String? language,
   }) => throw const DshRemoteException('route-not-found', 'Collaboration unsupported on legacy host');
 
   @override

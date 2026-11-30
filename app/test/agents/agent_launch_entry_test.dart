@@ -18,7 +18,6 @@ import 'package:dsh_app/state/models_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
-import 'package:dsh_app/ui/agents/agent_conversation_tab_bar.dart';
 import 'package:dsh_app/ui/agents/agent_conversation_view.dart';
 import 'package:dsh_app/ui/agents/agent_launch_sheet.dart';
 import 'package:dsh_app/ui/agents/agent_ui_preferences.dart';
@@ -27,6 +26,7 @@ import 'package:dsh_app/ui/chat/empty_actions.dart';
 import 'package:dsh_app/ui/chat/model_sheet.dart' show ModelChip;
 import 'package:dsh_app/ui/chat/new_chat_options.dart';
 import 'package:dsh_app/ui/common/list_page_row.dart';
+import 'package:dsh_app/ui/shell/drawer/mixed_conversation_list.dart';
 import 'package:dsh_app/ui/shell/home_shell.dart';
 import 'package:dsh_app/ui/shell/sessions_drawer.dart';
 import 'package:dsh_app/ui/shell/system_entry_host.dart';
@@ -137,7 +137,9 @@ HostConnection _newChatHostConnection() {
     },
     'settings/describe': (_) => {'namespaces': <Object?>[]},
   });
-  return HostConnection(client: DshClient.withCarrier(carrier), isLocal: true);
+  final client = DshClient.withCarrier(carrier, muxOptions: const MuxOptions(autoReconnect: false));
+  addTearDown(client.close);
+  return HostConnection(client: client, isLocal: true);
 }
 
 void main() {
@@ -1108,76 +1110,121 @@ void main() {
   });
 
   group('HomeShell and standalone ChatScreen workbench mount', () {
-    testWidgets('HomeShell switches to AgentConversationView and mounts one AgentConversationTabBar without duplication', (
-      tester,
-    ) async {
-      usePhoneView(tester);
-      await tester.pumpWidget(
-        testApp(
-          HomeShell(chatBuilder: (_) => const SizedBox(key: ValueKey('native-stand-in'))),
-          overrides: [
-            agentConversationBackendProvider.overrideWithValue(_FakeBackend(agents: _multiAgents)),
-            localRuntimeProvider.overrideWith(
-              () => FakeRuntime(const LocalRuntimeState(loaded: true, status: runningStatus)),
-            ),
-            settingsProvider.overrideWith(() => FakeSettings(const AppSettings(loaded: true))),
-            sessionsProvider.overrideWith(() => FakeSessions(sampleSessions())),
-          ],
-        ),
-      );
-      await pumpFrames(tester, 6);
+    testWidgets(
+      'HomeShell mounts no top workbench strip, recovers full status-bar safe area on native and external surfaces, and switches via sidebar',
+      (tester) async {
+        usePhoneView(tester);
+        mockClipboard(tester);
+        final harness = ChatHarness()..sessions.listed = sampleSessions();
+        await tester.pumpWidget(
+          testApp(
+            const HomeShell(),
+            overrides: [
+              agentConversationBackendProvider.overrideWithValue(_FakeBackend(agents: _multiAgents)),
+              workspacesProvider.overrideWith(
+                () => _FakeWorkspaces(const WorkspacesState(status: WorkspacesStatus.ready, workspaces: [])),
+              ),
+              ...harness.overrides,
+            ],
+          ),
+        );
+        await pumpFrames(tester, 6);
 
-      expect(find.byKey(const ValueKey('native-stand-in')), findsOneWidget);
-      expect(find.byType(AgentConversationView), findsNothing);
-      expect(find.byType(AgentConversationTabBar), findsNothing);
+        const topInset = 24.0; // usePhoneView sets top padding = 48 physical / 2.0 dpr = 24 logical dp
+        const removedTabBarKey = ValueKey<String>('agent-conversation-tab-bar');
 
-      final container = ProviderScope.containerOf(tester.element(find.byType(HomeShell)), listen: false);
-      container.read(agentWorkbenchProvider.notifier).newDraft(_multiAgents[1]);
-      await pumpFrames(tester, 6);
+        expect(find.byKey(removedTabBarKey), findsNothing);
+        expect(find.byType(AgentConversationView), findsNothing);
+        expect(find.byKey(const ValueKey('chat-header-bar')), findsOneWidget);
+        expect(find.byKey(const ValueKey('chat-new-chat')), findsOneWidget);
+        expect(tester.getTopLeft(find.byKey(const ValueKey('chat-header-bar'))).dy, topInset);
 
-      expect(find.byType(AgentConversationTabBar), findsOneWidget);
-      expect(find.byType(AgentConversationView), findsOneWidget);
-      expect(find.byKey(const ValueKey('native-stand-in')), findsNothing);
+        final container = ProviderScope.containerOf(tester.element(find.byType(HomeShell)), listen: false);
+        final claudeKey = container.read(agentWorkbenchProvider.notifier).newDraft(_multiAgents[1]);
+        await pumpFrames(tester, 6);
 
-      // Switching back to native restores native content while keeping tab bar for open tabs.
-      container.read(agentWorkbenchProvider.notifier).showNative(null);
-      await pumpFrames(tester, 6);
-      expect(find.byKey(const ValueKey('native-stand-in')), findsOneWidget);
-      expect(find.byType(AgentConversationView), findsNothing);
-      expect(find.byType(AgentConversationTabBar), findsOneWidget);
-    });
+        expect(find.byKey(removedTabBarKey), findsNothing);
+        expect(find.byType(AgentConversationView), findsOneWidget);
+        expect(find.byKey(const ValueKey('chat-header-bar')), findsNothing);
+        // External header sits directly at status-bar safe area topInset with no extra strip above it.
+        expect(tester.getTopLeft(find.byKey(AgentConversationView.headerKey('claude'))).dy, topInset);
+        expect(find.byKey(AgentConversationView.drawerButtonKey), findsOneWidget);
 
-    testWidgets('standalone ChatScreen respects active external tab with no duplicate chrome', (tester) async {
-      usePhoneView(tester);
-      mockClipboard(tester);
-      final harness = ChatHarness();
-      await tester.pumpWidget(
-        testApp(
-          const ChatScreen(),
-          overrides: [
-            agentConversationBackendProvider.overrideWithValue(_FakeBackend(agents: _multiAgents)),
-            ...harness.overrides,
-          ],
-        ),
-      );
-      await pumpFrames(tester, 6);
+        // Open sidebar drawer from external conversation's menu button and switch back to native DSH session s1.
+        await tester.tap(find.byKey(AgentConversationView.drawerButtonKey));
+        await pumpFrames(tester, 8);
+        await tester.tap(find.byKey(const ValueKey('session-s1')));
+        await pumpFrames(tester, 8);
 
-      expect(find.byType(AgentConversationView), findsNothing);
-      expect(find.byType(AgentConversationTabBar), findsNothing);
+        expect(find.byKey(removedTabBarKey), findsNothing);
+        expect(find.byType(AgentConversationView), findsNothing);
+        expect(container.read(currentSessionProvider), 's1');
+        expect(find.byKey(const ValueKey('chat-header-bar')), findsOneWidget);
+        expect(tester.getTopLeft(find.byKey(const ValueKey('chat-header-bar'))).dy, topInset);
 
-      final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)), listen: false);
-      container.read(agentWorkbenchProvider.notifier).newDraft(_multiAgents[1]);
-      await pumpFrames(tester, 6);
+        // Open sidebar drawer from native ChatHeader menu button and switch back to the preserved Claude draft tab.
+        await tester.tap(find.byKey(const ValueKey('chat-menu')));
+        await pumpFrames(tester, 8);
+        await tester.tap(find.byKey(MixedConversationList.externalTileKey('tab:$claudeKey')));
+        await pumpFrames(tester, 8);
 
-      expect(find.byType(AgentConversationTabBar), findsOneWidget);
-      expect(find.byType(AgentConversationView), findsOneWidget);
+        expect(find.byKey(removedTabBarKey), findsNothing);
+        expect(find.byType(AgentConversationView), findsOneWidget);
+        expect(container.read(agentWorkbenchProvider).activeKey, claudeKey);
+        expect(tester.getTopLeft(find.byKey(AgentConversationView.headerKey('claude'))).dy, topInset);
+      },
+    );
 
-      // Switching back to native DSH keeps exactly one tab bar and restores native screen.
-      container.read(agentWorkbenchProvider.notifier).showNative(null);
-      await pumpFrames(tester, 6);
-      expect(find.byType(AgentConversationView), findsNothing);
-      expect(find.byType(AgentConversationTabBar), findsOneWidget);
-    });
+    testWidgets(
+      'standalone ChatScreen respects active external tab with no top strip, no duplicate header, and intact top inset',
+      (tester) async {
+        usePhoneView(tester);
+        mockClipboard(tester);
+        final harness = ChatHarness();
+        var drawerOpened = 0;
+        await tester.pumpWidget(
+          testApp(
+            ChatScreen(onOpenDrawer: () => drawerOpened++),
+            overrides: [
+              agentConversationBackendProvider.overrideWithValue(_FakeBackend(agents: _multiAgents)),
+              workspacesProvider.overrideWith(
+                () => _FakeWorkspaces(const WorkspacesState(status: WorkspacesStatus.ready, workspaces: [])),
+              ),
+              ...harness.overrides,
+            ],
+          ),
+        );
+        await pumpFrames(tester, 6);
+
+        const topInset = 24.0;
+        const removedTabBarKey = ValueKey<String>('agent-conversation-tab-bar');
+
+        expect(find.byType(AgentConversationView), findsNothing);
+        expect(find.byKey(removedTabBarKey), findsNothing);
+        expect(find.byKey(const ValueKey('chat-header-bar')), findsOneWidget);
+        expect(tester.getTopLeft(find.byKey(const ValueKey('chat-header-bar'))).dy, topInset);
+
+        final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)), listen: false);
+        container.read(agentWorkbenchProvider.notifier).newDraft(_multiAgents[1]);
+        await pumpFrames(tester, 6);
+
+        expect(find.byKey(removedTabBarKey), findsNothing);
+        expect(find.byType(AgentConversationView), findsOneWidget);
+        expect(find.byKey(const ValueKey('chat-header-bar')), findsNothing);
+        expect(tester.getTopLeft(find.byKey(AgentConversationView.headerKey('claude'))).dy, topInset);
+        await tester.tap(find.byKey(AgentConversationView.drawerButtonKey));
+        await pumpFrames(tester, 2);
+        expect(drawerOpened, 1);
+
+        // Switching back to native DSH restores native screen at the top safe area with no top strip.
+        container.read(agentWorkbenchProvider.notifier).showNative(null);
+        await pumpFrames(tester, 6);
+        expect(find.byType(AgentConversationView), findsNothing);
+        expect(find.byKey(removedTabBarKey), findsNothing);
+        expect(find.byKey(const ValueKey('chat-header-bar')), findsOneWidget);
+        expect(tester.getTopLeft(find.byKey(const ValueKey('chat-header-bar'))).dy, topInset);
+      },
+    );
 
     testWidgets('independent DSH draft tabs isolate text and model across external tabs and bind only the sending tab', (
       tester,

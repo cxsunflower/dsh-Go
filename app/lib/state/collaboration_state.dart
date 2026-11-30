@@ -34,6 +34,7 @@ abstract class CollaborationBackend {
     List<String> blockedBy = const [],
     bool write = false,
     String? sourceTaskId,
+    String? language,
   });
 
   Future<CollaborationTask> updateTask(
@@ -68,6 +69,7 @@ class ClientCollaborationBackend implements CollaborationBackend {
     List<String> blockedBy = const [],
     bool write = false,
     String? sourceTaskId,
+    String? language,
   }) => client.createCollaborationTask(
     leadId,
     requestId: requestId,
@@ -77,6 +79,7 @@ class ClientCollaborationBackend implements CollaborationBackend {
     blockedBy: blockedBy,
     write: write,
     sourceTaskId: sourceTaskId,
+    language: language,
   );
 
   @override
@@ -107,8 +110,28 @@ final collaborationBackendProvider = Provider.autoDispose<CollaborationBackend?>
 
 /// Formats the goal prompt delivered to the DSH Lead session so it uses the
 /// team's host collaboration tools to decompose and dispatch tasks.
-String formatLeadGoalPrompt({required String goal, List<String> availableAgents = const [], List<String> preferredAgents = const []}) {
+String formatLeadGoalPrompt({
+  required String goal,
+  List<String> availableAgents = const [],
+  List<String> preferredAgents = const [],
+  String language = 'en',
+}) {
   final trimmed = goal.trim();
+  if (language.trim().toLowerCase() == 'zh') {
+    final buffer = StringBuffer()
+      ..writeln('请将以下协作目标拆解为子任务，并使用团队的主机协作工具进行派发。')
+      ..writeln();
+    if (preferredAgents.isNotEmpty) {
+      buffer.writeln('优先使用的智能体：${preferredAgents.join(', ')}');
+    } else if (availableAgents.isNotEmpty) {
+      buffer.writeln('当前主机可用的智能体：${availableAgents.join(', ')}');
+    }
+    buffer
+      ..writeln('请根据需要设置任务依赖（blockedBy）、写入权限（write），并在代码审查任务中引用上游工作树（sourceTaskId）。')
+      ..writeln()
+      ..write('目标：\n$trimmed');
+    return buffer.toString();
+  }
   final buffer = StringBuffer()
     ..writeln('Please decompose the following collaboration goal into tasks and dispatch them using the team\'s host collaboration tools.')
     ..writeln();
@@ -196,6 +219,7 @@ class CollaborationBoardController extends Notifier<AsyncValue<CollaborationBoar
     List<String> blockedBy = const [],
     bool write = false,
     String? sourceTaskId,
+    String? language,
   }) async {
     final r = ref;
     final backend = _activeBackend;
@@ -210,6 +234,7 @@ class CollaborationBoardController extends Notifier<AsyncValue<CollaborationBoar
       blockedBy: blockedBy,
       write: write,
       sourceTaskId: sourceTaskId,
+      language: language,
     );
     if (_sameHost(r, buildEpoch, backend)) {
       _upsertLocal(created);
@@ -240,7 +265,12 @@ class CollaborationBoardController extends Notifier<AsyncValue<CollaborationBoar
   }
 
   /// Sends a high-level goal prompt to the DSH Lead so it decomposes tasks.
-  Future<String> sendLeadGoal(String goal, {List<String> preferredAgents = const [], String? requestId}) async {
+  Future<String> sendLeadGoal(
+    String goal, {
+    List<String> preferredAgents = const [],
+    String? requestId,
+    String language = 'en',
+  }) async {
     final r = ref;
     final backend = _activeBackend;
     final buildEpoch = _buildEpoch;
@@ -249,6 +279,7 @@ class CollaborationBoardController extends Notifier<AsyncValue<CollaborationBoar
       goal: goal,
       availableAgents: state.value?.agents ?? const [],
       preferredAgents: preferredAgents,
+      language: language,
     );
     final id = await backend.sendLeadGoal(leadId, prompt, requestId: requestId ?? newCollaborationRequestId());
     if (_sameHost(r, buildEpoch, backend)) {
@@ -426,6 +457,9 @@ class TaskTerminalState {
 
   /// Live attachment where another client holds input control.
   bool get takenByOther => phase == TerminalPhase.live && !writable;
+
+  bool get canReloadView => supported && !offline && !sending &&
+      ((phase == TerminalPhase.live && writable) || phase == TerminalPhase.disconnected || phase == TerminalPhase.failed);
 
   int? get exitCode => info?.exitCode;
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dsh_app/state/agent_conversations_state.dart';
 import 'package:dsh_app/state/agent_launch_profiles.dart';
 import 'package:dsh_app/state/agent_profile_launch.dart';
+import 'package:dsh_app/state/drawer_view_state.dart';
 import 'package:dsh_app/state/features_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/models_state.dart';
@@ -38,6 +39,24 @@ AgentConversation _row(String id, {String agent = 'codex'}) => AgentConversation
   lastMessage: 'private host reply',
 );
 
+/// Host reply to an update: a renamed external conversation reports the title as
+/// its `customTitle`, mirroring the bridge.
+AgentConversation _updatedRow(String id, {String? title, bool? pinned, bool? archived}) => AgentConversation(
+  id: id,
+  agent: 'codex',
+  title: title ?? 'private prompt in title',
+  customTitle: title,
+  cwd: '/work',
+  status: 'running',
+  updatedAt: DateTime.utc(2026, 11, 22),
+  nativeId: 'native-$id',
+  ownerSessionId: 'owner-$id',
+  terminalId: 'terminal-$id',
+  canResume: true,
+  pinned: pinned ?? false,
+  archived: archived ?? false,
+);
+
 class _Identity extends Notifier<ReadListIdentity?> {
   @override
   ReadListIdentity? build() => _alice;
@@ -45,6 +64,14 @@ class _Identity extends Notifier<ReadListIdentity?> {
 }
 
 final _identity = NotifierProvider<_Identity, ReadListIdentity?>(_Identity.new);
+
+class _Owner extends Notifier<ReadListIdentity?> {
+  @override
+  ReadListIdentity? build() => const ReadListIdentity('verified-owner');
+  void select(ReadListIdentity? identity) => state = identity;
+}
+
+final _owner = NotifierProvider<_Owner, ReadListIdentity?>(_Owner.new);
 
 class _Backend implements AgentConversationBackend {
   List<AgentConversationAgent>? agents;
@@ -61,8 +88,15 @@ class _Backend implements AgentConversationBackend {
           String? prompt,
         })
       >[];
-  final resumes = <({String id, String requestId, String surface})>[];
+  final resumes = <({String id, String requestId, String surface, bool restart})>[];
+  final deletes = <({String id, String requestId})>[];
+  final updates = <({String id, String requestId, String? title, bool? pinned, bool? archived})>[];
+  final renames = <({String sessionId, String title})>[];
+  final _titles = <String, String>{};
   final transcripts = <String>[];
+  var manageable = true;
+  Future<AgentConversation> Function(String id, {String? title, bool? pinned, bool? archived})? onUpdate;
+  Completer<void>? deleteGate;
   var reply = Completer<AgentConversation>();
   var items = Completer<List<CollaborationItem>>();
 
@@ -97,9 +131,43 @@ class _Backend implements AgentConversationBackend {
   }
 
   @override
-  Future<AgentConversation> resume(String id, {required String requestId, String surface = 'chat'}) {
-    resumes.add((id: id, requestId: requestId, surface: surface));
+  Future<AgentConversation> resume(
+    String id, {
+    required String requestId,
+    String surface = 'chat',
+    bool restart = false,
+  }) {
+    resumes.add((id: id, requestId: requestId, surface: surface, restart: restart));
     return reply.future;
+  }
+
+  @override
+  Future<void> delete(String id, {required String requestId}) async {
+    deletes.add((id: id, requestId: requestId));
+    if (deleteGate != null) await deleteGate!.future;
+  }
+
+  @override
+  Future<bool> supportsManagement() async => manageable;
+
+  @override
+  Future<AgentConversation> update(
+    String id, {
+    required String requestId,
+    String? title,
+    bool? pinned,
+    bool? archived,
+  }) async {
+    updates.add((id: id, requestId: requestId, title: title, pinned: pinned, archived: archived));
+    if (title != null) _titles[id] = title;
+    return onUpdate?.call(id, title: title, pinned: pinned, archived: archived) ??
+        _updatedRow(id, title: title ?? _titles[id], pinned: pinned, archived: archived);
+  }
+
+  @override
+  Future<String> renameNativeSession(String sessionId, String title) async {
+    renames.add((sessionId: sessionId, title: title));
+    return title;
   }
 
   @override
@@ -121,7 +189,8 @@ ProviderContainer _container(_Backend backend, {_Backend? remote, List<Override>
       readListIdentityProvider.overrideWith((ref) => ref.watch(_identity)),
       if (!overrides.any((entry) => entry.origin == verifiedHostPreferenceIdentityProvider))
         verifiedHostPreferenceIdentityProvider.overrideWithValue(null),
-      selectedWorkspaceProvider.overrideWithValue(_workspace),
+      if (!overrides.any((entry) => entry.origin == selectedWorkspaceProvider))
+        selectedWorkspaceProvider.overrideWithValue(_workspace),
       ...overrides,
     ],
   );
@@ -132,6 +201,14 @@ ProviderContainer _container(_Backend backend, {_Backend? remote, List<Override>
 Future<void> _settle(ProviderContainer c) async {
   await Future<void>.delayed(Duration.zero);
   await c.pump();
+}
+
+/// Drains every pending microtask, for chains that await several immediate
+/// futures (capability probe, then update).
+Future<void> _drain() async {
+  for (var i = 0; i < 8; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
 }
 
 Future<WidgetRef> _launchRef(WidgetTester tester, ProviderContainer container) async {
@@ -344,6 +421,12 @@ void main() {
     final tab = restored.read(agentWorkbenchProvider).activeTab!;
     expect((tab.key, tab.displayName, tab.conversation!.terminalId), (key, profile.name, row.terminalId));
     expect(AgentConversationTab.fromJson({'key': 'old', 'agent': 'dsh', 'surface': 'chat'}).displayName, isNull);
+    // The second container resolves its catalog outside the widget tree, so its
+    // dependents invalidate on a scheduler tick after the last read. Advance
+    // fake time so that tick cannot outlive the test.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
   });
 
   testWidgets('external alias rejects stale catalogs and absent host models before changing a draft', (tester) async {
@@ -861,4 +944,257 @@ void main() {
       expect(c.read(agentConversationTitlesProvider), isEmpty);
     },
   );
+
+  test('external agent defaults to localWorkspaceDir when no workspace is selected; reload restarts terminal; delete removes tab', () async {
+    final backend = _Backend();
+    final c = _container(
+      backend,
+      overrides: [selectedWorkspaceProvider.overrideWithValue(null)],
+    );
+    final wb = c.read(agentWorkbenchProvider.notifier);
+
+    final draftKey = wb.newDraft(_codex, surface: 'cli');
+    final draftTab = c.read(agentWorkbenchProvider).activeTab!;
+    expect(draftTab.cwd, localWorkspaceDir);
+
+    final pendingStart = wb.start(draftKey);
+    final created = _row('conv-1');
+    backend.reply.complete(created);
+    await pendingStart;
+    expect(backend.creates.single.cwd, localWorkspaceDir);
+
+    backend.reply = Completer<AgentConversation>();
+    final pendingReload = wb.reload(draftKey);
+    final restarted = AgentConversation(
+      id: created.id,
+      agent: created.agent,
+      title: created.title,
+      cwd: created.cwd,
+      status: 'running',
+      updatedAt: DateTime.utc(2026, 11, 22),
+      nativeId: created.nativeId,
+      ownerSessionId: created.ownerSessionId,
+      terminalId: 'terminal-restarted',
+      canResume: true,
+    );
+    backend.reply.complete(restarted);
+    expect((await pendingReload).terminalId, 'terminal-restarted');
+    expect(backend.resumes.single.restart, isTrue);
+
+    await wb.deleteConversation(created.id);
+    expect(backend.deletes.map((d) => d.id), [created.id]);
+    expect(c.read(agentWorkbenchProvider).tabs, isEmpty);
+  });
+
+  test('a draft name survives first send and a profile label alone is never pushed as a title', () async {
+    final backend = _Backend()..agents = [_codex];
+    final c = _container(backend);
+    final wb = c.read(agentWorkbenchProvider.notifier);
+    // A launch profile only supplies a display name; it must not become a title.
+    final labelled = wb.newDraft(_codex, displayName: 'Reviewer');
+    expect(c.read(agentWorkbenchProvider).activeTab!.displayName, 'Reviewer');
+    expect(c.read(agentWorkbenchProvider).activeTab!.pendingTitle, isNull);
+
+    final key = wb.newDraft(_codex);
+    wb.renameDraft(key, '  My own name  ');
+    final tab = c.read(agentWorkbenchProvider).activeTab!;
+    expect((tab.key, tab.displayName), (key, 'My own name'));
+    expect(tab.pendingTitle, 'My own name');
+
+    final start = wb.start(key, prompt: 'first prompt');
+    backend.reply.complete(_row('named-ext'));
+    await start;
+    await _settle(c);
+    expect(backend.creates.single.requestId, key);
+    // The host update carries the user name, not the prompt-derived fallback.
+    expect(backend.updates, hasLength(1));
+    expect((backend.updates.single.id, backend.updates.single.title), ('named-ext', 'My own name'));
+    final sent = c.read(agentWorkbenchProvider).tabs.singleWhere((t) => t.key == key);
+    expect(sent.displayName, 'My own name');
+    expect(sent.pendingTitle, isNull);
+    expect(c.read(agentConversationTitlesProvider)['named-ext'], 'My own name');
+    // The profile-labelled draft never renamed any host conversation.
+    expect(backend.updates.where((u) => u.id == labelled), isEmpty);
+    expect(backend.updates.where((u) => u.id == key), isEmpty);
+  });
+
+  test('a named native draft is renamed on its host session once first send binds it', () async {
+    final backend = _Backend()..agents = [const AgentConversationAgent(id: 'dsh')];
+    final c = _container(backend);
+    final wb = c.read(agentWorkbenchProvider.notifier);
+    final key = wb.newDraft(const AgentConversationAgent(id: 'dsh'));
+    wb.renameDraft(key, 'Native plan');
+    expect(c.read(agentWorkbenchProvider).activeTab!.pendingTitle, 'Native plan');
+    c.read(currentSessionProvider.notifier).select('native-bound', creatingDraftKey: key);
+    await _settle(c);
+    expect(backend.renames, [(sessionId: 'native-bound', title: 'Native plan')]);
+    final tab = c.read(agentWorkbenchProvider).tabs.single;
+    expect((tab.dshSessionId, tab.displayName), ('native-bound', 'Native plan'));
+    expect(tab.pendingTitle, isNull);
+    expect(c.read(agentConversationTitlesProvider)['dsh:native-bound'], 'Native plan');
+  });
+
+  test('a failed external title flush retries after remount instead of reverting to the host title', () async {
+    final backend = _Backend()
+      ..onUpdate = ((id, {title, pinned, archived}) async {
+        if (title != null) throw const DshTransportException('reply lost');
+        return _updatedRow(id, title: title, pinned: pinned, archived: archived);
+      });
+    final first = _container(backend);
+    final wb = first.read(agentWorkbenchProvider.notifier);
+    final key = wb.newDraft(_codex);
+    wb.renameDraft(key, 'Held title');
+    final start = wb.start(key, prompt: 'go');
+    backend.reply.complete(_row('retry-ext'));
+    await start;
+    await _drain();
+    final held = first.read(agentWorkbenchProvider).tabs.singleWhere((t) => t.key == key);
+    expect((held.displayName, held.pendingTitle), ('Held title', 'Held title'));
+    expect(first.read(agentConversationTitlesProvider)['retry-ext'], 'Held title');
+
+    // A restart re-reads the tab and replays its still-pending explicit title.
+    await _settle(first);
+    SharedPreferences.resetStatic();
+    final second = _container(_Backend());
+    second.listen(agentWorkbenchProvider, (_, _) {});
+    for (var i = 0; i < 3; i++) {
+      await _settle(second);
+    }
+    final restored = second.read(agentWorkbenchProvider).tabs.singleWhere((t) => t.key == key);
+    expect(restored.conversation!.id, 'retry-ext');
+    expect(restored.pendingTitle, isNull);
+    expect(second.read(agentConversationTitlesProvider)['retry-ext'], 'Held title');
+  });
+
+  test('a rejected draft title keeps the user name locally and reports it once for a visible surface', () async {
+    final backend = _Backend()..onUpdate = ((id, {title, pinned, archived}) async {
+      throw const DshRemoteException('conversation-title-rejected', 'Host refused the title');
+    });
+    final c = _container(backend);
+    final wb = c.read(agentWorkbenchProvider.notifier);
+    final key = wb.newDraft(_codex);
+    wb.renameDraft(key, 'Kept anyway');
+    final start = wb.start(key, prompt: 'first prompt');
+    backend.reply.complete(_row('rejected-ext'));
+    await start;
+    await _drain();
+
+    // The launch itself succeeded and the tab keeps its name; only the host
+    // title was refused.
+    final tab = c.read(agentWorkbenchProvider).tabs.singleWhere((t) => t.key == key);
+    expect(tab.conversation!.id, 'rejected-ext');
+    expect(tab.displayName, 'Kept anyway');
+    expect(tab.pendingTitle, isNull);
+    expect(c.read(agentConversationTitlesProvider)['rejected-ext'], 'Kept anyway');
+    expect(c.read(agentConversationTitleRejectionsProvider), {'rejected-ext'});
+
+    // A visible surface claims the notice exactly once.
+    final rejections = c.read(agentConversationTitleRejectionsProvider.notifier);
+    expect(rejections.acknowledge('rejected-ext'), isTrue);
+    expect(rejections.acknowledge('rejected-ext'), isFalse);
+    expect(c.read(agentConversationTitleRejectionsProvider), isEmpty);
+  });
+
+  test('a named draft on a host without management keeps its name locally and reports it once', () async {
+    final backend = _Backend()..manageable = false;
+    final c = _container(backend);
+    final wb = c.read(agentWorkbenchProvider.notifier);
+    final key = wb.newDraft(_codex);
+    wb.renameDraft(key, 'Local only');
+    final start = wb.start(key, prompt: 'first prompt');
+    backend.reply.complete(_row('unmanaged-ext'));
+    await start;
+    await _drain();
+
+    // The host cannot rename external conversations, so nothing is sent and the
+    // launched conversation itself stays usable under the user's name.
+    expect(backend.updates, isEmpty);
+    final tab = c.read(agentWorkbenchProvider).tabs.singleWhere((t) => t.key == key);
+    expect(tab.conversation!.id, 'unmanaged-ext');
+    expect((tab.displayName, tab.pendingTitle), ('Local only', null));
+    expect(c.read(agentConversationTitlesProvider)['unmanaged-ext'], 'Local only');
+    expect(c.read(agentConversationTitleRejectionsProvider), {'unmanaged-ext'});
+    expect(c.read(agentConversationTitleRejectionsProvider.notifier).acknowledge('unmanaged-ext'), isTrue);
+  });
+
+  test('archived history queries forward the archive filter only when requested', () async {
+    final backend = _Backend();
+    final c = _container(backend);
+    const open = AgentHistoryQuery();
+    const archived = AgentHistoryQuery(archived: true);
+    await c.read(agentConversationHistoryProvider(open).future);
+    await c.read(agentConversationHistoryProvider(archived).future);
+    expect(backend.queries.map((query) => query.archived), [false, true]);
+  });
+
+  test('pinning keeps the open tab and its confirmed title', () async {
+    final backend = _Backend();
+    final c = _container(backend);
+    final wb = c.read(agentWorkbenchProvider.notifier);
+    final key = wb.open(_row('pin-ext'));
+    await wb.updateConversation('pin-ext', pinned: true);
+    final tab = c.read(agentWorkbenchProvider).tabs.single;
+    expect((tab.key, tab.conversation!.id, tab.conversation!.pinned), (key, 'pin-ext', true));
+    expect(c.read(agentWorkbenchProvider).activeKey, key);
+  });
+
+  test('update confirms titles, follows a canonical alias, archives away its tab and validates input', () async {
+    final backend = _Backend()
+      ..onUpdate = ((id, {title, pinned, archived}) async =>
+          _updatedRow('canonical-id', title: title, pinned: pinned, archived: archived));
+    final c = _container(backend);
+    final wb = c.read(agentWorkbenchProvider.notifier);
+    final key = wb.open(_row('alias-id'));
+    await wb.updateConversation('alias-id', title: 'Renamed');
+    expect(backend.updates.single.id, 'alias-id');
+    final titles = c.read(agentConversationTitlesProvider);
+    expect((titles['alias-id'], titles['canonical-id']), ('Renamed', 'Renamed'));
+    expect(c.read(agentWorkbenchProvider).tabs.single.conversation!.id, 'canonical-id');
+    expect(c.read(agentWorkbenchProvider).activeKey, key);
+
+    await wb.updateConversation('canonical-id', archived: true);
+    expect(backend.updates.last.archived, isTrue);
+    expect(c.read(agentWorkbenchProvider).tabs, isEmpty);
+
+    expect(wb.updateConversation('canonical-id', title: '   '), throwsArgumentError);
+    expect(wb.updateConversation('canonical-id'), throwsArgumentError);
+  });
+
+  test('a confirmed delete drops its folder membership and closes the tab for the same owner', () async {
+    const owner = ReadListIdentity('verified-owner');
+    final backend = _Backend()..deleteGate = Completer<void>();
+    final c = _container(
+      backend,
+      overrides: [verifiedHostPreferenceIdentityProvider.overrideWith((ref) => ref.watch(_owner))],
+    );
+    c.listen(agentWorkbenchProvider, (_, _) {});
+    final wb = c.read(agentWorkbenchProvider.notifier);
+    final row = _row('ext-delete');
+    wb.open(row);
+    final member = drawerAgentMemberKey(owner, row.id);
+    await c.read(drawerViewProvider.notifier).createFolder('Filed', sessionIds: [member]);
+    expect(c.read(drawerViewProvider).folderOf.containsKey(member), isTrue);
+
+    final deleting = wb.deleteConversation(row.id);
+    await _drain();
+    // A different confirmed owner must not touch this account's folders, even
+    // though the host acknowledged the deletion for the old owner.
+    c.read(_owner.notifier).select(const ReadListIdentity('other-owner'));
+    backend.deleteGate!.complete();
+    await deleting;
+    expect(backend.deletes.single.id, row.id);
+    expect(c.read(drawerViewProvider).folderOf.containsKey(member), isTrue);
+
+    // Back on the same owner, a confirmed deletion drops the membership and
+    // closes its tab.
+    c.read(_owner.notifier).select(owner);
+    await _settle(c);
+    backend.deleteGate = null;
+    final second = wb.deleteConversation(row.id);
+    await _settle(c);
+    await second;
+    expect(backend.deletes, hasLength(2));
+    expect(c.read(drawerViewProvider).folderOf.containsKey(member), isFalse);
+    expect(c.read(agentWorkbenchProvider).tabs, isEmpty);
+  });
 }

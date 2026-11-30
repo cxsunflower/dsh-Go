@@ -48,7 +48,7 @@ The AI forms the team in a chat: ask it to put a team together and it assigns wo
 
 ## Talking to one agent
 
-Open the agent picker from **New chat** in the sidebar, the new-chat button at the top right of the native chat, or the plus button in the tab bar. Choose DSH for a native chat. With Claude Code, Codex or Antigravity, your first message goes directly to the selected CLI. The current host determines which agents and models are available. While the list loads, you can wait or choose DSH. Dismissing the picker keeps your current conversation open.
+Open the agent picker from **New chat** in the sidebar or the new-chat button at the top right of the native chat. Choose DSH for a native chat. With Claude Code, Codex or Antigravity, your first message goes directly to the selected CLI. The current host determines which agents and models are available. While the list loads, you can wait or choose DSH. Dismissing the picker keeps your current conversation open.
 
 Open Agents in Settings to manage the vendor CLIs detected on the current host. When supported, you can enable each CLI, set a default agent, choose touch chat or the original terminal, and see the available permission modes and launch command. Terminal-only CLIs open in the terminal.
 
@@ -56,9 +56,27 @@ You can also save a named launch profile. For example, create a DSH profile call
 
 The picker also lists CLIs the host has yet to detect. On supported hosts, select a vendor in Agents settings or in the picker and tap **Install CLI**. For a copy installed by dsh-Go, open the vendor’s action menu and choose **Manage CLI** to update or uninstall it. Updates and removals require its running terminals to be closed. The app preserves sign-in and conversation history. If you installed the CLI another way, use its original installer or package manager on the host, then recheck. You can save a CLI profile before installation. Each host has its own profiles.
 
-On a phone, the tab bar shows the current conversation. Swipe across it to switch to an adjacent conversation, or tap the count on the left to see all open tabs. You can also open a conversation from the sidebar or search history by agent, working directory or keyword. In an external agent conversation, switch between touch chat and the original terminal to read messages or operate the CLI's interactive menus. The host must keep running to reattach to the original terminal process.
+Switch conversations from the sidebar. Unsent drafts show a preview of the first nonblank line. For drafts created from a named profile, the preview appears below the profile name. Tap a draft to continue editing it, or open **History** to search conversations by agent, working directory or keyword. In an external agent conversation, switch between touch chat and the original terminal to read messages or operate the CLI's interactive menus. The host must keep running to reattach to the original terminal process.
+
+You can close the setup sheet while a CLI is installing, updating, or uninstalling. While the app is running, reopen the same vendor on the same host to see the operation in progress.
+
+Tap Copy under an external agent’s reply to copy the full Markdown, including lists and code blocks. To select a passage, open More and choose Select text. These actions also work on assistant replies in collaboration tasks.
 
 Use Search chats at the top of the sidebar. In the search page, DSH searches native chat titles and messages. Switch to History to find conversations from all agents using the same keyword.
+
+Choose **Projects** in the sidebar and expand a workspace to see its conversations and drafts. When the host identifies a lead, its collaboration tasks appear under that conversation. Tap the bell to view **Activity**, then tap it again to return. The badge counts each conversation that needs your input or has an unread update once. Opening Activity preserves its unread state.
+
+When Codex CLI provides a public reasoning summary, tap the collapsed **Thinking** row in the touch transcript to read it.
+
+Tap **Reload conversation** at the top right of a standalone conversation or collaboration member page. Browsing a historic transcript rereads the messages. In a standalone conversation, terminal mode or a running CLI restarts the CLI and restores the same conversation. A collaboration member’s terminal view reconnects to the same terminal session. If another client controls it, use the separate **Take over** action.
+
+On Android, the local engine makes CLIs installed through Settings available on the command search path for plugins. The updated engine restores command entries for existing installs on startup. Reopen Magpie on the same engine and refresh its agent list to detect Claude Code and other installed CLIs.
+
+## Managing conversations
+
+Long-press a conversation in the sidebar, or open **More** in the upper right of an external agent’s touch chat or CLI, and choose **Rename**. The new name also appears in History, search, Projects and Activity. You can name a draft before sending its first message.
+
+On a host that supports conversation management, you can pin a conversation or archive a finished one. To restore an external agent conversation, open **History**, select **Archived**, then choose **Restore conversation** from the conversation menu. Folder membership is saved on this device. Use multi-select in the open list to organize DSH and external agent conversations together. Closing a conversation leaves its saved history available. Permanent deletion requires confirmation.
 
 ## Working with different agents
 

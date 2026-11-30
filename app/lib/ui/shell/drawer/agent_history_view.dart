@@ -13,18 +13,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/agent_conversations_state.dart';
 import '../../../state/hosts_state.dart';
+import '../../../state/read_list_identity.dart';
+import '../../../state/session_deletion_state.dart';
 import '../../../state/sessions_state.dart';
 import '../../../state/workspaces_state.dart';
 import '../../agents/agent_brand_mark.dart';
+import '../../agents/agent_conversation_actions.dart';
 import '../../agents/collaboration_sheets.dart' show describeCollaborationError;
 import '../../agents/provider_theme.dart';
+import '../../common/app_dialog.dart';
 import '../../common/capsule_chip.dart';
 import '../../common/empty_view.dart';
 import '../../common/scroll_edge_fade.dart';
 import '../../common/status_dot.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
+import '../sessions_drawer.dart' show sessionTitle;
 import 'agent_sidebar_widgets.dart';
+import 'native_conversation_actions.dart';
+import 'session_deletion.dart';
 
 class AgentHistoryView extends ConsumerStatefulWidget {
   const AgentHistoryView({
@@ -34,6 +41,7 @@ class AgentHistoryView extends ConsumerStatefulWidget {
     this.query = TextEditingValue.empty,
     this.horizontalPadding = 10,
     this.bottomPadding = 16,
+    this.initialArchived = false,
   });
 
   final VoidCallback onClose;
@@ -49,14 +57,24 @@ class AgentHistoryView extends ConsumerStatefulWidget {
   /// Bottom inset for the scrolling history body.
   final double bottomPadding;
 
+  /// Whether to open directly on archived external agent history when supported
+  /// by the active host.
+  final bool initialArchived;
+
   static const scopeWorkspaceKey = ValueKey<String>('agent-history-scope-workspace');
   static const scopeAllKey = ValueKey<String>('agent-history-scope-all');
+  static const archivedFilterKey = ValueKey<String>('agent-history-archived');
   static const loadMoreKey = ValueKey<String>('agent-history-load-more');
   static Key agentFilterKey(String? agentId) => ValueKey<String>('agent-history-agent-${agentId ?? 'all'}');
   static Key dirHeaderKey(String dir) => ValueKey<String>('agent-history-dir-$dir');
   static Key rowKey(String id) => ValueKey<String>('agent-history-row-$id');
   static Key previewToggleKey(String id) => ValueKey<String>('agent-history-preview-$id');
   static Key resumeButtonKey(String id) => ValueKey<String>('agent-history-resume-$id');
+  static Key restoreButtonKey(String id) => ValueKey<String>('agent-history-restore-$id');
+  static Key moreActionsButtonKey(String id) => ValueKey<String>('agent-history-actions-$id');
+  static Key deleteButtonKey(String id) => ValueKey<String>('agent-history-delete-$id');
+  static Key missingUnavailableKey(String id) => ValueKey<String>('agent-history-missing-$id');
+  static Key missingRefreshKey(String id) => ValueKey<String>('agent-history-refresh-$id');
 
   @override
   ConsumerState<AgentHistoryView> createState() => _AgentHistoryViewState();
@@ -70,6 +88,7 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
 
   /// True when the user explicitly toggled to all workspaces on this host.
   bool _allWorkspaces = false;
+  bool _archived = false;
   String? _agentFilter;
   String _query = '';
 
@@ -79,11 +98,27 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
   final Set<String> _expandedPreviewIds = <String>{};
   final Set<String> _collapsedDirs = <String>{};
   String? _resumingId;
+  String? _restoringId;
+  String? _deletingId;
+
+  @override
+  void initState() {
+    super.initState();
+    _archived = widget.initialArchived;
+  }
 
   @override
   void didUpdateWidget(covariant AgentHistoryView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.query != oldWidget.query) _onSearchChanged();
+    if (widget.initialArchived != oldWidget.initialArchived && _archived != widget.initialArchived) {
+      _archived = widget.initialArchived;
+      if (_archived && _agentFilter != null && isDshAgentId(_agentFilter!)) {
+        _agentFilter = null;
+      }
+      _cursors = <String?>[null];
+      _expandedPreviewIds.clear();
+    }
   }
 
   @override
@@ -97,6 +132,7 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
       _debounce?.cancel();
       final composing = widget.query.isComposingRangeValid && !widget.query.composing.isCollapsed;
       _query = _lastHost == null && !composing ? widget.query.text.trim() : '';
+      _archived = _lastHost == null ? widget.initialArchived : false;
       _lastHost = host;
       _lastWorkspacePath = workspacePath;
       _allWorkspaces = workspacePath == null;
@@ -105,6 +141,7 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
       _expandedPreviewIds.clear();
       _collapsedDirs.clear();
       _resumingId = null;
+      _restoringId = null;
       return;
     }
     if (_lastWorkspacePath != workspacePath) {
@@ -152,6 +189,17 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
     });
   }
 
+  void _toggleArchived() {
+    setState(() {
+      _archived = !_archived;
+      if (_archived && _agentFilter != null && isDshAgentId(_agentFilter!)) {
+        _agentFilter = null;
+      }
+      _cursors = <String?>[null];
+      _expandedPreviewIds.clear();
+    });
+  }
+
   void _loadNextPage(String nextCursor) {
     if (nextCursor.isEmpty || _cursors.contains(nextCursor)) return;
     setState(() {
@@ -175,12 +223,23 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
     });
   }
 
-  Future<void> _openOrResume(AgentConversation conv, {required bool resume}) async {
+  Future<void> _openOrResume(AgentConversation conv, {required bool resume, NativeActionsOwner? owner}) async {
     final host = ref.read(activeHostProvider);
+    if (owner != null && !isNativeActionsOwnerCurrent(ref, owner)) return;
     if (isDshAgentId(conv.agent)) {
       final nativeSessionId = conv.nativeId ?? conv.ownerSessionId;
       if (nativeSessionId != null && nativeSessionId.isNotEmpty) {
         if (ref.read(activeHostProvider) != host) return;
+        if (!isNativeSessionIdActionTargetCurrent(ref, nativeSessionId, owner: owner)) {
+          // The inventory no longer lists this native id (host restart, stale
+          // page): selecting it would land on an empty chat. Explain instead.
+          await _showMissingNativeActions(
+            conv,
+            title: agentConversationDisplayTitle(agent: conv.agent, conversation: conv, l10n: context.l10n),
+            owner: owner,
+          );
+          return;
+        }
         ref.read(currentSessionProvider.notifier).select(nativeSessionId);
         ref.read(agentWorkbenchProvider.notifier).showNative(nativeSessionId);
         widget.onClose();
@@ -237,6 +296,211 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
     }
   }
 
+  String _resolveTitle(
+    AgentConversation conv, {
+    required SessionSummary? nativeSession,
+    required AgentConversationTab? tab,
+    required Map<String, String> knownTitles,
+    required L10n l10n,
+  }) {
+    if (nativeSession != null) {
+      return sessionTitle(nativeSession);
+    }
+    final custom = conv.customTitle?.trim();
+    if (custom != null && custom.isNotEmpty) {
+      return agentConversationDisplayTitle(
+        agent: conv.agent,
+        conversation: conv,
+        displayName: tab?.displayName,
+        l10n: l10n,
+      );
+    }
+    final tabCustom = tab?.conversation?.customTitle?.trim();
+    if (tabCustom != null && tabCustom.isNotEmpty) return tabCustom;
+    final known = knownTitles[conv.id]?.trim();
+    if (known != null && known.isNotEmpty && known != conv.title.trim()) {
+      return known;
+    }
+    return agentConversationDisplayTitle(
+      agent: conv.agent,
+      conversation: conv,
+      titleOverride: known,
+      displayName: tab?.displayName,
+      l10n: l10n,
+    );
+  }
+
+  Future<void> _showActions(
+    AgentConversation conv, {
+    required String title,
+    required SessionSummary? nativeSession,
+    required bool nativeArchived,
+    required AgentConversationTab? tab,
+    NativeActionsOwner? owner,
+  }) async {
+    final host = ref.read(activeHostProvider);
+    if (isDshAgentId(conv.agent)) {
+      // The row and its actions belong to the host / account / connection it
+      // was rendered under. A callback that outlived that owner must not mutate
+      // a same-id session the new owner happens to list.
+      if (owner != null && !isNativeActionsOwnerCurrent(ref, owner)) return;
+      if (nativeSession != null) {
+        // A long-press can outlive the inventory page that produced the row:
+        // never open actions for a session the current owner no longer lists.
+        if (!isNativeSessionActionTargetCurrent(ref, nativeSession, archived: nativeArchived, owner: owner)) {
+          await _showMissingNativeActions(conv, title: title, owner: owner);
+          return;
+        }
+        await showNativeConversationActions(
+          context,
+          ref,
+          nativeSession,
+          allSessions: true,
+          archived: nativeArchived,
+          owner: owner,
+        );
+        if (mounted && ref.read(activeHostProvider) == host) {
+          ref.invalidate(agentConversationHistoryProvider);
+        }
+      } else {
+        // A DSH history row can outlive the session inventory it came from
+        // (host restart, stale page), or the page can be newer than the
+        // inventory. Resolve the live row (active first, then archived) so the
+        // row still gets native actions; only when the host no longer lists it
+        // explain the state and offer a refresh, leaving removal to the row's
+        // explicit delete button.
+        await showDshConversationActions(
+          context,
+          ref,
+          title: title,
+          conversationId: conv.id,
+          candidateNativeIds: [conv.nativeId, conv.ownerSessionId],
+          owner: owner,
+          unavailableKey: AgentHistoryView.missingUnavailableKey,
+          refreshKey: AgentHistoryView.missingRefreshKey,
+        );
+      }
+      return;
+    }
+    await showAgentConversationActions(
+      context,
+      ref,
+      title: title,
+      conversation: conv,
+      tab: tab,
+      onCloseDrawer: widget.onClose,
+    );
+  }
+
+  /// Explains a DSH history row whose native session is no longer in the live
+  /// inventory and offers a non-destructive refresh instead of a delete prompt.
+  Future<void> _showMissingNativeActions(
+    AgentConversation conv, {
+    required String title,
+    NativeActionsOwner? owner,
+  }) async {
+    if (owner != null && !isNativeActionsOwnerCurrent(ref, owner)) return;
+    await showNativeConversationUnavailable(
+      context,
+      ref,
+      title: title,
+      conversationId: conv.id,
+      unavailableKey: AgentHistoryView.missingUnavailableKey,
+      refreshKey: AgentHistoryView.missingRefreshKey,
+    );
+  }
+
+  Future<void> _restoreConversation(AgentConversation conv) async {
+    if (_restoringId != null || _deletingId != null) return;
+    final host = ref.read(activeHostProvider);
+    setState(() => _restoringId = conv.id);
+    try {
+      await ref.read(agentWorkbenchProvider.notifier).updateConversation(conv.id, archived: false);
+      if (!mounted || ref.read(activeHostProvider) != host) return;
+      _expandedPreviewIds.remove(conv.id);
+    } catch (error) {
+      if (!mounted || ref.read(activeHostProvider) != host) return;
+      final detail = describeCollaborationError(error);
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(detail.isEmpty ? context.l10n.shellRestoreFailed : detail),
+            persist: false,
+          ),
+        );
+    } finally {
+      if (mounted && _restoringId == conv.id) {
+        setState(() => _restoringId = null);
+      }
+    }
+  }
+
+  Future<void> _deleteConversation(AgentConversation conv, {required String title}) async {
+    if (_deletingId != null) return;
+    final host = ref.read(activeHostProvider);
+    if (isDshAgentId(conv.agent)) {
+      final nativeSessionId = conv.nativeId ?? conv.ownerSessionId ?? conv.id;
+      if (nativeSessionId.isEmpty) return;
+      final owner = captureSessionDeletionOwner(ref);
+      if (owner == null) return;
+      try {
+        await deleteSessionsFlow(context, ref, [nativeSessionId], owner: owner, allSessions: true);
+        if (mounted && ref.read(activeHostProvider) == host) {
+          ref.invalidate(agentConversationHistoryProvider);
+        }
+      } finally {
+        owner.close();
+      }
+      return;
+    }
+
+    final l10n = context.l10n;
+    final confirmed = await showAppDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        key: const ValueKey('agent-history-delete-confirmation'),
+        title: Text(l10n.agentSidebarDeleteConfirmTitle(title)),
+        content: Text(l10n.agentSidebarDeleteConfirmBody),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(l10n.commonCancel)),
+          FilledButton(
+            key: const ValueKey('agent-history-delete-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: DshColors.of(dialog).danger,
+              foregroundColor: DshColors.of(dialog).onDanger,
+            ),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(l10n.commonDelete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || ref.read(activeHostProvider) != host) return;
+
+    setState(() => _deletingId = conv.id);
+    try {
+      await ref.read(agentWorkbenchProvider.notifier).deleteConversation(conv.id);
+      if (!mounted) return;
+      _expandedPreviewIds.remove(conv.id);
+    } catch (error) {
+      if (!mounted || ref.read(activeHostProvider) != host) return;
+      final detail = describeCollaborationError(error);
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.agentSidebarDeleteFailed(detail.isEmpty ? error.toString() : detail)),
+            persist: false,
+          ),
+        );
+    } finally {
+      if (mounted && _deletingId == conv.id) {
+        setState(() => _deletingId = null);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -249,8 +513,21 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
     final effectiveAll = _allWorkspaces || workspacePath == null;
     final effectiveScope = effectiveAll ? 'all' : 'workspace';
     final effectiveCwd = effectiveAll ? null : workspacePath;
+    // Stamped into every row's callbacks: a long-press must act on the host /
+    // account / connection this list was rendered under, never on whatever the
+    // new owner lists under the same session id.
+    final renderedOwner = NativeActionsOwner(
+      host: host,
+      identity: ref.watch(readListIdentityProvider),
+      client: ref.watch(readListLiveConnectionProvider)?.client,
+    );
+    final canManageExternal = ref.watch(agentConversationManagementProvider).value == true;
+    final effectiveArchived = canManageExternal && _archived;
     final catalog = ref.watch(agentConversationCatalogProvider).value ?? const <AgentConversationAgent>[];
-    final activeFilter = _agentFilter != null && catalog.any((a) => a.id == _agentFilter) ? _agentFilter : null;
+    final visibleCatalog = effectiveArchived
+        ? catalog.where((a) => !isDshAgentId(a.id)).toList(growable: false)
+        : catalog;
+    final activeFilter = _agentFilter != null && visibleCatalog.any((a) => a.id == _agentFilter) ? _agentFilter : null;
 
     final queries = [
       for (final cursor in _cursors)
@@ -260,10 +537,22 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
           agent: activeFilter,
           query: _query.isEmpty ? null : _query,
           cursor: cursor,
+          archived: effectiveArchived,
         ),
     ];
     final pages = [for (final q in queries) ref.watch(agentConversationHistoryProvider(q))];
     final knownTitles = ref.watch(agentConversationTitlesProvider);
+    final sessionsAsync = ref.watch(sessionsProvider);
+    final archivedNativeList = ref.read(sessionsProvider.notifier).archivedSessions;
+    final archivedNativeIds = {for (final s in archivedNativeList) s.sessionId};
+    final nativeSessionsById = <String, SessionSummary>{
+      for (final s in archivedNativeList) s.sessionId: s,
+      for (final s in sessionsAsync.value ?? const <SessionSummary>[]) s.sessionId: s,
+    };
+    final tabsByConvId = <String, AgentConversationTab>{
+      for (final tab in ref.watch(agentWorkbenchProvider.select((w) => w.tabs)))
+        if (tab.conversation case final c?) c.id: tab,
+    };
 
     // Merge server pages in order, deduplicating by conversation.id on this host.
     final seenIds = <String>{};
@@ -272,6 +561,7 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
       final page = asyncPage.value;
       if (page == null) continue;
       for (final row in page.conversations) {
+        if (effectiveArchived && isDshAgentId(row.agent)) continue;
         if (seenIds.add(row.id)) {
           conversations.add(row);
         }
@@ -337,7 +627,17 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
                   selected: effectiveAll,
                   onSelected: () => _setScope(allWorkspaces: true),
                 ),
-                if (catalog.isNotEmpty) ...[
+                if (canManageExternal) ...[
+                  const SizedBox(width: 6),
+                  CapsuleChoiceChip(
+                    key: AgentHistoryView.archivedFilterKey,
+                    icon: AppIcons.archive,
+                    label: l10n.shellArchived,
+                    selected: effectiveArchived,
+                    onSelected: _toggleArchived,
+                  ),
+                ],
+                if (visibleCatalog.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   Container(width: 1, height: 18, color: theme.colorScheme.outlineVariant),
                   const SizedBox(width: 8),
@@ -347,7 +647,7 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
                     selected: activeFilter == null,
                     onSelected: () => _setAgent(null),
                   ),
-                  for (final agent in catalog) ...[
+                  for (final agent in visibleCatalog) ...[
                     const SizedBox(width: 6),
                     Builder(
                       builder: (context) {
@@ -381,7 +681,12 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
             dirGroups: dirGroups,
             knownTitles: knownTitles,
             workspaceTitles: workspaceTitles,
+            nativeSessionsById: nativeSessionsById,
+            archivedNativeIds: archivedNativeIds,
+            tabsByConvId: tabsByConvId,
+            archived: effectiveArchived,
             clock: clock,
+            renderedOwner: renderedOwner,
             canLoadMore: canLoadMore,
             nextCursor: nextCursor,
             loadingMore: loadingMore,
@@ -401,7 +706,12 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
     required List<MapEntry<String, List<AgentConversation>>> dirGroups,
     required Map<String, String> knownTitles,
     required Map<String, String> workspaceTitles,
+    required Map<String, SessionSummary> nativeSessionsById,
+    required Set<String> archivedNativeIds,
+    required Map<String, AgentConversationTab> tabsByConvId,
+    required bool archived,
     required DateTime clock,
+    required NativeActionsOwner renderedOwner,
     required bool canLoadMore,
     required String? nextCursor,
     required bool loadingMore,
@@ -411,6 +721,16 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
     required bool isFiltered,
   }) {
     final l10n = context.l10n;
+    SessionSummary? nativeSessionFor(AgentConversation conv) {
+      if (!isDshAgentId(conv.agent)) return null;
+      for (final candidate in [conv.nativeId, conv.ownerSessionId, conv.id]) {
+        if (candidate != null && nativeSessionsById.containsKey(candidate)) {
+          return nativeSessionsById[candidate];
+        }
+      }
+      return null;
+    }
+
     if (firstPage.isLoading && dirGroups.isEmpty) {
       return const Center(
         child: Padding(
@@ -453,8 +773,11 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
             ),
             child: EmptyView(
               compact: true,
-              icon: isFiltered ? AppIcons.noResults : AppIcons.history,
-              title: isFiltered ? l10n.agentSidebarHistoryEmptyFiltered : l10n.agentSidebarHistoryEmpty,
+              icon: isFiltered ? AppIcons.noResults : (archived ? AppIcons.archive : AppIcons.history),
+              title: isFiltered
+                  ? l10n.agentSidebarHistoryEmptyFiltered
+                  : (archived ? l10n.shellArchived : l10n.agentSidebarHistoryEmpty),
+              message: !isFiltered && archived ? l10n.shellNoChatsYet : null,
             ),
           ),
         ),
@@ -478,18 +801,61 @@ class _AgentHistoryViewState extends ConsumerState<AgentHistoryView> {
           ),
           if (!_collapsedDirs.contains(group.key))
             for (final conv in group.value)
-              _HistoryConversationCard(
-                key: AgentHistoryView.rowKey(conv.id),
-                conversation: conv,
-                titleOverride: isPlaceholderAgentConversationTitle(conv.title, conv.agent)
-                    ? knownTitles[conv.id]
-                    : null,
-                now: clock,
-                expanded: _expandedPreviewIds.contains(conv.id),
-                resuming: _resumingId == conv.id,
-                onTogglePreview: () => _togglePreview(conv.id),
-                onOpen: () => unawaited(_openOrResume(conv, resume: false)),
-                onResume: conv.canResume ? () => unawaited(_openOrResume(conv, resume: true)) : null,
+              Builder(
+                builder: (context) {
+                  final nativeSession = nativeSessionFor(conv);
+                  final nativeArchived = nativeSession != null && archivedNativeIds.contains(nativeSession.sessionId);
+                  final tab = tabsByConvId[conv.id];
+                  final title = _resolveTitle(
+                    conv,
+                    nativeSession: nativeSession,
+                    tab: tab,
+                    knownTitles: knownTitles,
+                    l10n: l10n,
+                  );
+                  final isArchived = archived || conv.archived;
+                  return _HistoryConversationCard(
+                    key: AgentHistoryView.rowKey(conv.id),
+                    conversation: conv,
+                    title: title,
+                    isArchived: isArchived,
+                    now: clock,
+                    expanded: _expandedPreviewIds.contains(conv.id),
+                    resuming: _resumingId == conv.id,
+                    restoring: _restoringId == conv.id,
+                    deleting: _deletingId == conv.id,
+                    onTogglePreview: () => _togglePreview(conv.id),
+                    onOpen: isArchived
+                        ? () => unawaited(
+                            _showActions(
+                              conv,
+                              title: title,
+                              nativeSession: nativeSession,
+                              nativeArchived: nativeArchived,
+                              tab: tab,
+                              owner: renderedOwner,
+                            ),
+                          )
+                        : () => unawaited(_openOrResume(conv, resume: false, owner: renderedOwner)),
+                    onActions: () => unawaited(
+                      _showActions(
+                        conv,
+                        title: title,
+                        nativeSession: nativeSession,
+                        nativeArchived: nativeArchived,
+                        tab: tab,
+                        owner: renderedOwner,
+                      ),
+                    ),
+                    onResume: !isArchived && conv.canResume
+                        ? () => unawaited(_openOrResume(conv, resume: true, owner: renderedOwner))
+                        : null,
+                    onRestore: isArchived && !isDshAgentId(conv.agent)
+                        ? () => unawaited(_restoreConversation(conv))
+                        : null,
+                    onDelete: () => unawaited(_deleteConversation(conv, title: title)),
+                  );
+                },
               ),
         ],
         if (loadingMore)
@@ -609,23 +975,35 @@ class _HistoryConversationCard extends StatelessWidget {
   const _HistoryConversationCard({
     super.key,
     required this.conversation,
-    this.titleOverride,
+    required this.title,
+    this.isArchived = false,
     required this.now,
     required this.expanded,
     required this.resuming,
+    this.restoring = false,
+    this.deleting = false,
     required this.onTogglePreview,
     required this.onOpen,
+    this.onActions,
     required this.onResume,
+    this.onRestore,
+    this.onDelete,
   });
 
   final AgentConversation conversation;
-  final String? titleOverride;
+  final String title;
+  final bool isArchived;
   final DateTime now;
   final bool expanded;
   final bool resuming;
+  final bool restoring;
+  final bool deleting;
   final VoidCallback onTogglePreview;
   final VoidCallback onOpen;
+  final VoidCallback? onActions;
   final VoidCallback? onResume;
+  final VoidCallback? onRestore;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -633,12 +1011,6 @@ class _HistoryConversationCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = DshColors.of(context);
-    final title = agentConversationDisplayTitle(
-      agent: conversation.agent,
-      conversation: conversation,
-      titleOverride: titleOverride,
-      l10n: l10n,
-    );
     final statusTone = agentConversationStatusTone(conversation.status);
     final statusLabel = agentConversationStatusLabel(conversation.status, l10n);
     final timeLabel = formatConversationTime(conversation.updatedAt, now, l10n);
@@ -658,6 +1030,7 @@ class _HistoryConversationCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onOpen,
+          onLongPress: onActions,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
             child: Column(
@@ -689,6 +1062,20 @@ class _HistoryConversationCard extends StatelessWidget {
                       timeLabel,
                       style: AppType.tabular(theme.textTheme.labelSmall!.copyWith(color: colors.textTertiary)),
                     ),
+                    if (onActions != null) ...[
+                      const SizedBox(width: 2),
+                      SizedBox.square(
+                        dimension: 28,
+                        child: IconButton(
+                          key: AgentHistoryView.moreActionsButtonKey(conversation.id),
+                          padding: EdgeInsets.zero,
+                          iconSize: 16,
+                          tooltip: l10n.commonMore,
+                          icon: Icon(AppIcons.more, color: colors.textTertiary),
+                          onPressed: onActions,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 5),
@@ -697,6 +1084,8 @@ class _HistoryConversationCard extends StatelessWidget {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    if (conversation.pinned && !isArchived)
+                      Icon(AppIcons.pinActive, size: 12, color: colors.textTertiary),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -731,41 +1120,108 @@ class _HistoryConversationCard extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 6),
-                Wrap(
+                Row(
                   // Keep keyboard focus when expanding the preview removes the last-message line above.
                   key: const ValueKey('history-actions'),
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    InkWell(
-                      key: AgentHistoryView.previewToggleKey(conversation.id),
-                      onTap: onTogglePreview,
-                      customBorder: const StadiumBorder(),
-                      child: Container(
-                        constraints: actionTarget,
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              expanded ? AppIcons.collapse : AppIcons.expand,
-                              size: 14,
-                              color: scheme.onSurfaceVariant,
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          InkWell(
+                            key: AgentHistoryView.previewToggleKey(conversation.id),
+                            onTap: onTogglePreview,
+                            customBorder: const StadiumBorder(),
+                            child: Container(
+                              constraints: actionTarget,
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    expanded ? AppIcons.collapse : AppIcons.expand,
+                                    size: 14,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    expanded ? l10n.agentSidebarHistoryHidePreview : l10n.agentSidebarHistoryPreview,
+                                    style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                                  ),
+                                ],
+                              ),
                             ),
-                            const SizedBox(width: 4),
-                            Text(
-                              expanded ? l10n.agentSidebarHistoryHidePreview : l10n.agentSidebarHistoryPreview,
-                              style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                          if (onRestore != null)
+                            InkWell(
+                              key: AgentHistoryView.restoreButtonKey(conversation.id),
+                              onTap: restoring ? null : onRestore,
+                              customBorder: const StadiumBorder(),
+                              child: Container(
+                                constraints: actionTarget,
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (restoring)
+                                      const SizedBox.square(
+                                        dimension: 12,
+                                        child: CircularProgressIndicator(strokeWidth: 1.8),
+                                      )
+                                    else
+                                      Icon(AppIcons.unarchive, size: 13, color: scheme.primary),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      l10n.shellRestoreChat,
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: scheme.primary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else if (onResume != null)
+                            InkWell(
+                              key: AgentHistoryView.resumeButtonKey(conversation.id),
+                              onTap: resuming ? null : onResume,
+                              customBorder: const StadiumBorder(),
+                              child: Container(
+                                constraints: actionTarget,
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (resuming)
+                                      const SizedBox.square(
+                                        dimension: 12,
+                                        child: CircularProgressIndicator(strokeWidth: 1.8),
+                                      )
+                                    else
+                                      Icon(AppIcons.play, size: 13, color: scheme.primary),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      resuming ? l10n.agentSidebarHistoryResuming : l10n.agentSidebarHistoryResume,
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: scheme.primary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
-                    if (onResume != null)
+                    if (onDelete != null)
                       InkWell(
-                        key: AgentHistoryView.resumeButtonKey(conversation.id),
-                        onTap: resuming ? null : onResume,
+                        key: AgentHistoryView.deleteButtonKey(conversation.id),
+                        onTap: deleting ? null : onDelete,
                         customBorder: const StadiumBorder(),
                         child: Container(
                           constraints: actionTarget,
@@ -773,15 +1229,15 @@ class _HistoryConversationCard extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (resuming)
+                              if (deleting)
                                 const SizedBox.square(dimension: 12, child: CircularProgressIndicator(strokeWidth: 1.8))
                               else
-                                Icon(AppIcons.play, size: 13, color: scheme.primary),
+                                Icon(AppIcons.delete, size: 13, color: scheme.error),
                               const SizedBox(width: 4),
                               Text(
-                                resuming ? l10n.agentSidebarHistoryResuming : l10n.agentSidebarHistoryResume,
+                                l10n.commonDelete,
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  color: scheme.primary,
+                                  color: scheme.error,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -874,6 +1330,7 @@ class _PreviewItemLine extends StatelessWidget {
     final role = switch (item.kind.trim().toLowerCase()) {
       'user' => l10n.agentSidebarPreviewRoleUser,
       'assistant' => l10n.agentSidebarPreviewRoleAssistant,
+      'reasoning' => l10n.chatThinking,
       _ => item.title.trim().isNotEmpty ? item.title.trim() : l10n.agentSidebarPreviewRoleTool,
     };
     final body = item.text.trim().isNotEmpty ? item.text.trim() : item.title.trim();

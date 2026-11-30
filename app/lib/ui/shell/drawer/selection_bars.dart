@@ -7,9 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../state/agent_conversations_state.dart';
 import '../../../state/drawer_view_state.dart';
 import '../../../state/workspaces_state.dart';
 import '../../../state/session_deletion_state.dart';
+import 'agent_drawer_selection.dart';
 import 'session_deletion.dart';
 import '../../common/pressable.dart';
 import '../../theme/app_icons.dart';
@@ -27,7 +29,9 @@ class DrawerSelectionHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // What 全选 picks: the conversations on screen.
-    final selectable = drawerSelectableIds(watchDrawerBlocks(ref, now: now) ?? const []);
+    final nativeSelectable = drawerSelectableIds(watchDrawerBlocks(ref, now: now) ?? const []);
+    final agentRows = ref.watch(drawerAgentRowsProvider);
+    final selectable = [...nativeSelectable, ...agentRows.keys];
     // Ticking a row rebuilds only the bar, not the sorted, grouped list above.
     return Consumer(builder: (context, ref, _) => _bar(context, ref, selectable));
   }
@@ -176,18 +180,44 @@ class SelectionActionBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final selected = ref.watch(drawerSelectionProvider) ?? const {};
-    final pinned = ref.watch(workspacesProvider.select((s) => s.pinnedSessionIds)).toSet();
-    final canPin = ref.watch(workspacesProvider.select((s) => s.ready));
+    final selected = ref.watch(drawerSelectionProvider) ?? const <String>{};
+    final agentRows = ref.watch(drawerAgentRowsProvider);
+    final nativeIds = <String>[];
+    final externalKeys = <String>[];
+    for (final key in selected) {
+      if (isDrawerAgentMember(key)) {
+        externalKeys.add(key);
+      } else {
+        nativeIds.add(key);
+      }
+    }
+    final hasNative = nativeIds.isNotEmpty;
+    final hasExternal = externalKeys.isNotEmpty;
+    final missingExternal = externalKeys.any((key) => !agentRows.containsKey(key));
     final none = selected.isEmpty;
-    final allPinned = !none && selected.every(pinned.contains);
-    final busy = ref.watch(sessionDeletionBusyProvider);
+    final nativePinned = ref.watch(workspacesProvider.select((s) => s.pinnedSessionIds)).toSet();
+    final nativeReady = ref.watch(workspacesProvider.select((s) => s.ready));
+    // Avoid extra capability requests when no external rows are selected.
+    final externalManagement = hasExternal ? ref.watch(agentConversationManagementProvider) : null;
+    final externalBackendReady = !hasExternal || ref.watch(agentConversationBackendProvider) != null;
+    final canManageExternal = !hasExternal || (!missingExternal && externalManagement?.value == true);
+    final canPin = !none && (!hasNative || nativeReady) && canManageExternal;
+    final allPinned = !none &&
+        !missingExternal &&
+        selected.every((key) => isDrawerAgentMember(key) ? agentRows[key]?.pinned == true : nativePinned.contains(key));
+    final canArchive = !none && canManageExternal;
+    final busy = isAnySessionDeletionBusy(ref);
     final scope = ref.watch(drawerScopeProvider);
+    final nativeDeletionAvailable = hasNative || none
+        ? ref.watch(sessionDeletionAvailableProvider)
+        : const AsyncData(SessionDeletionSupport.supported);
     final deleteReason = sessionDeletionDisabledReason(
       context,
-      available: ref.watch(sessionDeletionAvailableProvider),
+      available: nativeDeletionAvailable,
       busy: busy,
       sessions: scope?.sessions ?? const [],
+      agentRows: agentRows,
+      externalAvailable: externalBackendReady,
       ids: selected,
     );
     return Padding(
@@ -199,7 +229,7 @@ class SelectionActionBar extends ConsumerWidget {
             child: _ActionKey(
               icon: AppIcons.moveToFolder,
               label: l10n.shellMoveToFolder,
-              onTap: none || busy ? null : onMove,
+              onTap: none || busy || missingExternal ? null : onMove,
             ),
           ),
           const SizedBox(width: 8),
@@ -207,12 +237,16 @@ class SelectionActionBar extends ConsumerWidget {
             child: _ActionKey(
               icon: allPinned ? AppIcons.pinActive : AppIcons.pin,
               label: allPinned ? l10n.shellUnpin : l10n.commonPin,
-              onTap: none || !canPin || busy ? null : onPin,
+              onTap: !canPin || busy ? null : onPin,
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: _ActionKey(icon: AppIcons.archive, label: l10n.shellArchive, onTap: none || busy ? null : onArchive),
+            child: _ActionKey(
+              icon: AppIcons.archive,
+              label: l10n.shellArchive,
+              onTap: !canArchive || busy ? null : onArchive,
+            ),
           ),
           const SizedBox(width: 8),
           Expanded(

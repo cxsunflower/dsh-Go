@@ -25,6 +25,9 @@ class _FakeHistoryBackend implements AgentConversationBackend {
   final List<AgentHistoryQuery> queries = [];
   final List<String> transcriptRequests = [];
   final List<String> resumeRequests = [];
+  final List<String> deleteRequests = [];
+  final List<({String id, String? title, bool? pinned, bool? archived})> updateRequests = [];
+  bool managementSupported = false;
   bool failResume = false;
 
   late Future<AgentConversationPage> Function(AgentHistoryQuery query) onHistory;
@@ -36,6 +39,9 @@ class _FakeHistoryBackend implements AgentConversationBackend {
     AgentConversationAgent(id: 'claude', models: ['sonnet'], model: 'sonnet', chat: true, cli: true),
     AgentConversationAgent(id: 'codex', models: ['gpt-5'], model: 'gpt-5', chat: true, cli: true),
   ];
+
+  @override
+  Future<bool> supportsManagement() async => managementSupported;
 
   @override
   Future<AgentConversationPage> history(AgentHistoryQuery query) {
@@ -55,7 +61,12 @@ class _FakeHistoryBackend implements AgentConversationBackend {
   }) => throw UnimplementedError();
 
   @override
-  Future<AgentConversation> resume(String id, {required String requestId, String surface = 'chat'}) async {
+  Future<AgentConversation> resume(
+    String id, {
+    required String requestId,
+    String surface = 'chat',
+    bool restart = false,
+  }) async {
     resumeRequests.add(id);
     if (failResume) throw const DshRemoteException('resume-failed', 'Native session missing');
     return AgentConversation(
@@ -68,6 +79,37 @@ class _FakeHistoryBackend implements AgentConversationBackend {
       nativeId: 'claude-native-1234567890',
       canResume: true,
     );
+  }
+
+  @override
+  Future<AgentConversation> update(
+    String id, {
+    required String requestId,
+    String? title,
+    bool? pinned,
+    bool? archived,
+  }) async {
+    updateRequests.add((id: id, title: title, pinned: pinned, archived: archived));
+    return AgentConversation(
+      id: id,
+      agent: 'claude',
+      title: title ?? 'Updated session',
+      customTitle: title,
+      cwd: '/repo/app',
+      status: 'idle',
+      updatedAt: DateTime.utc(2026, 11, 21, 7, 6),
+      pinned: pinned ?? false,
+      archived: archived ?? false,
+      canResume: true,
+    );
+  }
+
+  @override
+  Future<String> renameNativeSession(String sessionId, String title) async => title;
+
+  @override
+  Future<void> delete(String id, {required String requestId}) async {
+    deleteRequests.add(id);
   }
 
   @override
@@ -749,6 +791,219 @@ void main() {
       expect(find.byType(SnackBar), findsOneWidget);
       expect(closed, 0);
     });
+
+    testWidgets('deletes an external conversation from History after confirmation', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      usePhoneSurface(tester);
+      final backend = _FakeHistoryBackend();
+      final rows = [
+        AgentConversation(
+          id: 'c-del-1',
+          agent: 'claude',
+          title: 'Delete me from history',
+          cwd: '/repo/app',
+          status: 'idle',
+          updatedAt: now,
+          nativeId: 'claude-del-1',
+          canResume: true,
+        ),
+      ];
+      backend.onTranscript = (_) async => const [];
+      backend.onHistory = (_) async => AgentConversationPage(
+        conversations: [
+          for (final r in rows)
+            if (!backend.deleteRequests.contains(r.id)) r,
+        ],
+      );
+
+      await tester.pumpWidget(
+        goldenApp(
+          brightness: Brightness.light,
+          home: Scaffold(body: AgentHistoryView(onClose: () {}, now: now)),
+          overrides: [
+            agentConversationBackendProvider.overrideWithValue(backend),
+            sessionsProvider.overrideWith(() => FakeSessions(const [])),
+            currentSessionProvider.overrideWith(() => FakeCurrentSession(null)),
+            workspacesProvider.overrideWith(
+              () => _FixedWorkspaces(const WorkspacesState(status: WorkspacesStatus.ready, workspaces: [ws])),
+            ),
+            workspacePrefsProvider.overrideWith(
+              () => _FixedWorkspacePrefs(WorkspacePrefs(loaded: true, selected: ws.workspaceId)),
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.byKey(AgentHistoryView.deleteButtonKey('c-del-1')), findsOneWidget);
+      await tester.tap(find.byKey(AgentHistoryView.deleteButtonKey('c-del-1')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('agent-history-delete-confirm')));
+      await tester.pumpAndSettle();
+
+      expect(backend.deleteRequests, ['c-del-1']);
+      expect(find.byKey(AgentHistoryView.rowKey('c-del-1')), findsNothing);
+    });
+
+    testWidgets(
+      'gates archived external history on agentConversationManagementProvider, queries archived external only, and restores explicitly',
+      (tester) async {
+        final backend = _FakeHistoryBackend()..managementSupported = false;
+        final archivedRows = [
+          AgentConversation(
+            id: 'c-arch-1',
+            agent: 'claude',
+            title: 'Archived Claude audit',
+            cwd: '/repo/app',
+            status: 'idle',
+            updatedAt: now,
+            archived: true,
+            canResume: true,
+          ),
+        ];
+        backend.onTranscript = (_) async => const [];
+        backend.onHistory = (q) async {
+          if (q.archived) {
+            return AgentConversationPage(
+              conversations: [
+                for (final r in archivedRows)
+                  if (!backend.updateRequests.any((u) => u.id == r.id && u.archived == false)) r,
+              ],
+            );
+          }
+          return const AgentConversationPage(conversations: []);
+        };
+
+        // 1. Without management capability, the Archived chip is hidden and archived queries are never sent.
+        final container = await _pumpHistory(tester, backend: backend, onClose: () {}, selectedWorkspace: ws);
+        expect(find.byKey(AgentHistoryView.archivedFilterKey), findsNothing);
+        expect(backend.queries.every((q) => !q.archived), isTrue);
+
+        // 2. With management capability, Archived chip is discoverable, hides DSH filter, and restores explicitly.
+        // The capability is probed per backend owner; re-probe it on the same container
+        // (a re-pump would reuse the live autoDispose result).
+        backend.managementSupported = true;
+        backend.queries.clear();
+        container.invalidate(agentConversationManagementProvider);
+        await tester.pumpAndSettle();
+        expect(find.byKey(AgentHistoryView.archivedFilterKey), findsOneWidget);
+
+        // Select DSH first, then toggle Archived -> DSH filter clears and DSH chip hides.
+        final dshChip = find.byKey(AgentHistoryView.agentFilterKey('dsh'));
+        await tester.ensureVisible(dshChip);
+        await tester.tap(dshChip);
+        await tester.pumpAndSettle();
+        expect(backend.queries.last.agent, 'dsh');
+
+        final archivedChip = find.byKey(AgentHistoryView.archivedFilterKey);
+        await tester.ensureVisible(archivedChip);
+        await tester.tap(archivedChip);
+        await tester.pumpAndSettle();
+
+        expect(backend.queries.last.archived, isTrue);
+        expect(backend.queries.last.agent, isNull);
+        expect(find.byKey(AgentHistoryView.agentFilterKey('dsh')), findsNothing);
+        expect(find.text('Archived Claude audit'), findsOneWidget);
+        expect(find.byKey(AgentHistoryView.resumeButtonKey('c-arch-1')), findsNothing);
+        expect(find.byKey(AgentHistoryView.restoreButtonKey('c-arch-1')), findsOneWidget);
+
+        // Tap explicit Restore button -> updates archived: false and shows localized archived empty state.
+        await tester.tap(find.byKey(AgentHistoryView.restoreButtonKey('c-arch-1')));
+        await tester.pumpAndSettle();
+        expect(backend.updateRequests, hasLength(1));
+        expect(backend.updateRequests.single.id, 'c-arch-1');
+        expect(backend.updateRequests.single.archived, isFalse);
+        expect(find.byKey(AgentHistoryView.rowKey('c-arch-1')), findsNothing);
+        expect(find.text('已归档'), findsAtLeastNWidgets(2)); // chip + empty title
+        expect(find.text('还没有对话'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'prioritizes explicit updated titles including provider ID names and opens consistent native and external actions',
+      (tester) async {
+        final backend = _FakeHistoryBackend()..managementSupported = true;
+        backend.onTranscript = (_) async => const [];
+        backend.onHistory = (_) async => AgentConversationPage(
+          conversations: [
+            AgentConversation(
+              id: 'c-ext-rename',
+              agent: 'codex',
+              title: 'Stale history title',
+              customTitle: 'codex',
+              cwd: '/repo/app',
+              status: 'idle',
+              updatedAt: now,
+              canResume: true,
+            ),
+            AgentConversation(
+              id: 'dsh-s1',
+              agent: 'dsh',
+              title: 'Stale native title',
+              cwd: '/repo/app',
+              status: 'idle',
+              updatedAt: now.subtract(const Duration(minutes: 1)),
+              nativeId: 's1',
+            ),
+          ],
+        );
+
+        SharedPreferences.setMockInitialValues({});
+        usePhoneSurface(tester);
+        await tester.pumpWidget(
+          goldenApp(
+            brightness: Brightness.light,
+            home: Scaffold(body: AgentHistoryView(onClose: () {}, now: now)),
+            overrides: [
+              agentConversationBackendProvider.overrideWithValue(backend),
+              sessionsProvider.overrideWith(
+                () => FakeSessions([
+                  SessionSummary(
+                    sessionId: 's1',
+                    updatedAt: now,
+                    running: false,
+                    blank: false,
+                    agentAvailable: false,
+                    cwd: '/repo/app',
+                    projections: const SessionProjections(1, {'title': 'Live Renamed Native'}),
+                  ),
+                ]),
+              ),
+              currentSessionProvider.overrideWith(() => FakeCurrentSession(null)),
+              workspacesProvider.overrideWith(
+                () => _FixedWorkspaces(const WorkspacesState(status: WorkspacesStatus.ready, workspaces: [ws])),
+              ),
+              workspacePrefsProvider.overrideWith(
+                () => _FixedWorkspacePrefs(WorkspacePrefs(loaded: true, selected: ws.workspaceId)),
+              ),
+            ],
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.text('codex'), findsOneWidget);
+        expect(find.text('Stale history title'), findsNothing);
+        expect(find.text('Live Renamed Native'), findsOneWidget);
+        expect(find.text('Stale native title'), findsNothing);
+
+        // Native row actions sheet opens via more button without multi-select.
+        await tester.tap(find.byKey(AgentHistoryView.moreActionsButtonKey('dsh-s1')));
+        await tester.pumpAndSettle();
+        expect(find.text('重命名'), findsOneWidget);
+        expect(find.text('归档'), findsOneWidget);
+        expect(find.text('多选'), findsNothing);
+        Navigator.of(tester.element(find.text('重命名'))).pop();
+        await tester.pumpAndSettle();
+
+        // External row actions sheet opens via more button.
+        await tester.tap(find.byKey(AgentHistoryView.moreActionsButtonKey('c-ext-rename')));
+        await tester.pumpAndSettle();
+        expect(find.text('删除对话'), findsOneWidget);
+      },
+    );
   });
 }
 

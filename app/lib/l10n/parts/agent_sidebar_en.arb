@@ -46,5 +46,9 @@
   "agentSidebarSwitchToCli": "Switch to CLI view",
   "agentSidebarPreviewRoleUser": "You",
   "agentSidebarPreviewRoleAssistant": "Reply",
-  "agentSidebarPreviewRoleTool": "Tool"
+  "agentSidebarPreviewRoleTool": "Tool",
+  "agentSidebarDeleteAction": "Delete conversation",
+  "agentSidebarDeleteConfirmTitle": "Delete “{title}” permanently?",
+  "agentSidebarDeleteConfirmBody": "This stops any running terminal and permanently removes this agent conversation. This cannot be undone.",
+  "agentSidebarDeleteFailed": "Couldn’t delete conversation: {error}"
 }

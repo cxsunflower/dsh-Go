@@ -226,6 +226,7 @@
   "shellNoMatchingChats": "没有相关对话",
   "shellSearchDifferentKeywords": "换个关键词，或用空格分开多个词",
   "shellArchived": "已归档",
+  "shellRestoreChat": "取消归档",
   "shellRestoreBeforeOpening": "已归档的对话需先恢复，才能打开",
   "shellRestoreAndOpen": "恢复并打开",
   "shellRestoreFailed": "没能恢复，稍后再试",

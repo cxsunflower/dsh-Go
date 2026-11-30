@@ -3,9 +3,10 @@
 //
 // Everything in this file paints strictly from the ambient DSH theme
 // (`Theme.of(context)`, `DshColors.of(context)`, `DshSurfaces.of(context)`) and
-// reuses real DSH chat components (`UserBubble`, `MarkdownBody`, `Composer`,
-// `StatusChip`, `ToolGlyph`, `StreamRow`, `LongTextWell`). Raw CLI terminal
-// palettes live separately in `CollaborationTerminalView`.
+// reuses real DSH chat components (`UserBubble`, `MarkdownBody`,
+// `MessageSelection`, `ReplyActionRow`, `Composer`, `StatusChip`, `ToolGlyph`,
+// `StreamRow`, `LongTextWell`). Raw CLI terminal palettes live separately in
+// `CollaborationTerminalView`.
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -17,10 +18,15 @@ import '../../state/terminal_state.dart';
 import '../chat/composer.dart';
 import '../chat/render/long_text.dart';
 import '../chat/render/markdown_body.dart';
+import '../chat/widgets/message_actions.dart';
+import '../chat/widgets/message_selection.dart';
 import '../chat/widgets/stream_row.dart';
+import '../chat/widgets/thinking_pill.dart' show thinkingPreview;
 import '../chat/widgets/user_bubble.dart';
+import '../common/expand_reveal.dart';
 import '../common/segmented_pill.dart';
 import '../common/status_chip.dart';
+import '../common/think_glyph.dart';
 import '../common/tool_glyph.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
@@ -308,9 +314,12 @@ class ProviderRunningTerminalBanner extends StatelessWidget {
 }
 
 /// Renders one [CollaborationItem] using native DSH chat components:
-/// [UserBubble] for user turns, frameless [MarkdownBody] for assistant replies,
-/// [ToolGlyph] + verbatim tool-name chip + code well for tools/results, and
-/// quiet [StreamRow]-aligned blocks for stream and error records.
+/// [UserBubble] for user turns, collapsible [StreamRow] + [ThinkGlyph] for
+/// safe user-facing reasoning summaries, frameless [MarkdownBody] with native
+/// [MessageSelection] and [ReplyActionRow] (copy / select text menu) for
+/// assistant replies, [ToolGlyph] + verbatim tool-name chip + code well for
+/// tools/results, and quiet [StreamRow]-aligned blocks for stream and error
+/// records.
 class ProviderTranscriptItemView extends StatelessWidget {
   const ProviderTranscriptItemView({
     super.key,
@@ -322,6 +331,15 @@ class ProviderTranscriptItemView extends StatelessWidget {
     this.errorFallbackLabel,
     this.streamFallbackLabel,
   });
+
+  static Key assistantActionsKey(String itemId) =>
+      ValueKey<String>('provider-transcript-assistant-actions-$itemId');
+
+  static Key reasoningToggleKey(String itemId) =>
+      ValueKey<String>('provider-transcript-reasoning-toggle-$itemId');
+
+  static Key reasoningBodyKey(String itemId) =>
+      ValueKey<String>('provider-transcript-reasoning-body-$itemId');
 
   final ProviderVisualSpec spec;
   final CollaborationAgent? agent;
@@ -339,6 +357,10 @@ class ProviderTranscriptItemView extends StatelessWidget {
         width: double.infinity,
         child: UserBubble(text: item.text),
       ),
+      'reasoning' => _TranscriptReasoningRow(
+        key: ValueKey<String>('provider-transcript-reasoning-${item.id}'),
+        item: item,
+      ),
       'tool' => _TranscriptToolRow(item: item),
       'tool-result' => _TranscriptToolResultRow(item: item),
       'error' => _TranscriptErrorRow(
@@ -354,34 +376,233 @@ class ProviderTranscriptItemView extends StatelessWidget {
   }
 }
 
+/// Collapsible user-facing reasoning summary row following the native DSH
+/// [StreamRow] + [ThinkGlyph] + [ExpandReveal] anatomy while staying strictly
+/// distinct from assistant final answers (no [ReplyActionRow]).
+class _TranscriptReasoningRow extends StatefulWidget {
+  const _TranscriptReasoningRow({super.key, required this.item});
+
+  final CollaborationItem item;
+
+  @override
+  State<_TranscriptReasoningRow> createState() => _TranscriptReasoningRowState();
+}
+
+class _TranscriptReasoningRowState extends State<_TranscriptReasoningRow> {
+  bool _expanded = false;
+  Widget? _body;
+
+  Object get _storageId => ('provider-transcript-reasoning-expanded', widget.item.id);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadExpanded();
+  }
+
+  @override
+  void didUpdateWidget(_TranscriptReasoningRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.id != widget.item.id) {
+      _loadExpanded();
+      _body = null;
+    }
+  }
+
+  void _loadExpanded() {
+    final saved = PageStorage.maybeOf(context)?.readState(context, identifier: _storageId);
+    _expanded = saved is bool ? saved : false;
+  }
+
+  void _toggle() {
+    final next = !_expanded;
+    PageStorage.maybeOf(context)?.writeState(context, next, identifier: _storageId);
+    setState(() => _expanded = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final displayText = widget.item.text.trim();
+    if (displayText.isEmpty) return const SizedBox.shrink();
+
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
+    final dark = theme.brightness == Brightness.dark;
+    final label = widget.item.title.trim().isEmpty ? l10n.chatThinking : widget.item.title.trim();
+    final preview = _expanded ? '' : thinkingPreview(displayText);
+    final detailStyle = StreamRow.detail(context);
+
+    final header = Row(
+      children: [
+        SizedBox.square(
+          dimension: StreamRow.lead,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: accent.withValues(alpha: dark ? 0.18 : 0.10),
+              shape: Squircle.border(StreamRow.lead * 0.32),
+            ),
+            child: Center(child: ThinkGlyph(size: 15, color: accent)),
+          ),
+        ),
+        const SizedBox(width: StreamRow.gap),
+        if (preview.isNotEmpty) ...[
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: StreamRow.label(context),
+            ),
+          ),
+          const StreamDot(),
+          Expanded(
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) {
+                final fadeStart = rect.width <= 40 ? 0.0 : ((rect.width - 40) / rect.width).clamp(0.0, 1.0);
+                return LinearGradient(
+                  colors: const [Colors.black, Colors.transparent],
+                  stops: [fadeStart, 1],
+                ).createShader(rect);
+              },
+              child: Text(
+                preview,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.clip,
+                style: detailStyle,
+              ),
+            ),
+          ),
+        ] else
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: StreamRow.label(context),
+            ),
+          ),
+        const SizedBox(width: 4),
+        StreamChevron(open: _expanded),
+      ],
+    );
+
+    if (_expanded) {
+      _body = StreamThread(
+        child: Padding(
+          key: ProviderTranscriptItemView.reasoningBodyKey(widget.item.id),
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
+          child: SelectionArea(
+            child: MarkdownBody(
+              text: displayText,
+              secondary: true,
+              selectable: false,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final semanticsLabel = preview.isEmpty ? label : '$label, $preview';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          key: ProviderTranscriptItemView.reasoningToggleKey(widget.item.id),
+          button: true,
+          expanded: _expanded,
+          label: semanticsLabel,
+          hint: _expanded ? l10n.commonCollapse : null,
+          excludeSemantics: true,
+          onTap: _toggle,
+          child: StreamRowFrame(
+            onTap: _toggle,
+            child: header,
+          ),
+        ),
+        ExpandReveal(
+          open: _expanded,
+          child: _body ?? const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+}
+
 class _TranscriptAssistantBody extends StatelessWidget {
   const _TranscriptAssistantBody({required this.item});
 
   final CollaborationItem item;
 
+  Future<void> _menu(BuildContext context, String text) async {
+    final action = await showMessageMenu(
+      context,
+      text: text,
+      actions: const [MessageAction.copy, MessageAction.selectText],
+    );
+    if (!context.mounted || action == null) return;
+    switch (action) {
+      case MessageAction.copy:
+        await copyMessage(context, text);
+      case MessageAction.selectText:
+        await showSelectTextSheet(context, text, markdown: true);
+      case MessageAction.quote ||
+          MessageAction.share ||
+          MessageAction.readAloud ||
+          MessageAction.regenerate ||
+          MessageAction.branch ||
+          MessageAction.edit:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final dsh = DshColors.of(context);
     final title = item.title.trim();
-    final text = item.text;
-    if (title.isEmpty && text.trim().isEmpty) return const SizedBox.shrink();
-    final body = text.trim().isEmpty ? null : MarkdownBody(text: text);
-    if (title.isEmpty) return body ?? const SizedBox.shrink();
-    return Column(
+    final rawText = item.text;
+    final hasText = rawText.trim().isNotEmpty;
+    if (title.isEmpty && !hasText) return const SizedBox.shrink();
+    final displayText = rawText.trimRight();
+
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppType.eyebrow(color: dsh.textTertiary),
-        ),
-        if (body != null) ...[
-          const SizedBox(height: AppSpace.xs),
-          body,
+        if (title.isNotEmpty) ...[
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.eyebrow(color: dsh.textTertiary),
+          ),
+          if (hasText) const SizedBox(height: AppSpace.xs),
+        ],
+        if (hasText) ...[
+          MessageSelection(
+            text: rawText,
+            onMore: () => _menu(context, rawText),
+            child: MarkdownBody(text: displayText, selectable: false),
+          ),
+          ReplyActionRow(
+            key: ProviderTranscriptItemView.assistantActionsKey(item.id),
+            text: () => rawText,
+            onMore: () => _menu(context, rawText),
+          ),
         ],
       ],
+    );
+
+    if (!hasText) return content;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      onLongPress: () => _menu(context, rawText),
+      child: content,
     );
   }
 }

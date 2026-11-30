@@ -1694,7 +1694,7 @@ class L10nZh extends L10n {
   String get agentConvNoMessagesYet => '还没有对话记录，可发送消息或切换到 CLI 查看实时输出。';
 
   @override
-  String get agentConvRefreshTranscript => '刷新记录';
+  String get agentConvReload => '重载对话';
 
   @override
   String get agentConvOpenDrawer => '打开列表';
@@ -2452,6 +2452,22 @@ class L10nZh extends L10n {
 
   @override
   String get agentSidebarPreviewRoleTool => '工具';
+
+  @override
+  String get agentSidebarDeleteAction => '删除对话';
+
+  @override
+  String agentSidebarDeleteConfirmTitle(String title) {
+    return '永久删除「$title」？';
+  }
+
+  @override
+  String get agentSidebarDeleteConfirmBody => '这将停止运行中的终端并永久移除此智能体对话记录，无法撤销。';
+
+  @override
+  String agentSidebarDeleteFailed(String error) {
+    return '没能删除对话：$error';
+  }
 
   @override
   String get androidShellTitle => 'Android Shell';
@@ -18485,6 +18501,90 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get agentActivityTitle => '动态';
+
+  @override
+  String get agentActivitySectionNeedsInput => '待处理';
+
+  @override
+  String get agentActivitySectionUnread => '未读更新';
+
+  @override
+  String get agentActivitySectionRunning => '运行中';
+
+  @override
+  String get agentActivityEmptyTitle => '暂无待处理动态';
+
+  @override
+  String get agentActivityEmptyBody => '需要你确认、回答或有新回复的对话会显示在这里。';
+
+  @override
+  String get agentActivityOfflineTitle => '当前未连接主机';
+
+  @override
+  String get agentActivityOfflineBody => '连接主机后即可查看实时动态与运行中的对话。';
+
+  @override
+  String get agentActivityLoadFailed => '没能加载动态';
+
+  @override
+  String agentActivityParentLead(String title) {
+    return '上级：$title';
+  }
+
+  @override
+  String agentActivityCountSemantics(int count) {
+    return '$count 项待处理动态';
+  }
+
+  @override
+  String get projectViewUnassigned => '未归入工作区';
+
+  @override
+  String get projectViewAllConversations => '全部对话';
+
+  @override
+  String get projectViewWorkspacesLoading => '正在读取这台主机的工作区…';
+
+  @override
+  String get projectViewWorkspacesFailed => '读不到这台主机的工作区，对话暂不按项目分组。';
+
+  @override
+  String get projectViewOffline => '连接主机后显示它的项目。';
+
+  @override
+  String get projectViewEmpty => '这台主机上还没有对话';
+
+  @override
+  String get projectViewGroupEmpty => '这里还没有对话';
+
+  @override
+  String get projectViewCurrent => '当前';
+
+  @override
+  String get projectViewContainsCurrent => '包含当前对话';
+
+  @override
+  String get projectViewExpand => '展开';
+
+  @override
+  String get projectViewCollapse => '收起';
+
+  @override
+  String get projectViewChildTask => '上方对话的子任务';
+
+  @override
+  String get projectViewLoadMore => '加载更多智能体对话';
+
+  @override
+  String get projectViewHistoryFailed => '读不到智能体对话，点按重试。';
+
+  @override
+  String projectViewUpdated(String time) {
+    return '$time 更新';
+  }
+
+  @override
   String get pullRequestRowTitle => 'PR';
 
   @override
@@ -21578,6 +21678,9 @@ class L10nZh extends L10n {
   String get shellArchived => '已归档';
 
   @override
+  String get shellRestoreChat => '取消归档';
+
+  @override
   String get shellRestoreBeforeOpening => '已归档的对话需先恢复，才能打开';
 
   @override
@@ -22150,6 +22253,17 @@ class L10nZh extends L10n {
   @override
   String shellQuickPanelHint(String path) {
     return '在「$path」里调整';
+  }
+
+  @override
+  String get sidebarNavProjects => '项目';
+
+  @override
+  String get sidebarNavActivity => '动态';
+
+  @override
+  String sidebarNavActivityWithCount(int count) {
+    return '动态，$count 项';
   }
 
   @override

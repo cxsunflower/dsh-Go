@@ -1,24 +1,20 @@
 // Shared workbench host mounted in HomeShell and respected by standalone
 // ChatScreen without duplicating chrome or pushing an extra route.
 //
-// When no agent workbench tabs are open (`tabs.isEmpty`) and no external tab
-// is active, renders [nativeChild] directly with zero layout overhead so
-// legacy hosts and existing ChatScreen / HomeShell geometry stay untouched.
-
-import 'dart:async';
+// Renders [AgentConversationView] when an external agent tab is active, or
+// [nativeChild] directly with zero layout overhead and untouched status-bar
+// safe area when native DSH is active.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/agent_conversations_state.dart';
 import '../wallpaper/wallpaper_backdrop.dart';
-import 'agent_conversation_tab_bar.dart';
 import 'agent_conversation_view.dart';
 import 'agent_launch_sheet.dart';
 
 /// Marks that an ancestor ([HomeShell]) already mounts [AgentWorkbenchHost],
-/// so a nested [ChatScreen] does not duplicate [AgentConversationTabBar] or
-/// external tab switching.
+/// so a nested [ChatScreen] does not duplicate external tab switching.
 class AgentWorkbenchScope extends InheritedWidget {
   const AgentWorkbenchScope({super.key, required super.child});
 
@@ -29,9 +25,8 @@ class AgentWorkbenchScope extends InheritedWidget {
   bool updateShouldNotify(AgentWorkbenchScope oldWidget) => false;
 }
 
-/// Hosts [AgentConversationTabBar] above the active conversation surface:
-/// either [AgentConversationView] for an external agent tab or [nativeChild]
-/// for native DSH.
+/// Hosts the active conversation surface: either [AgentConversationView] for
+/// an external agent tab or [nativeChild] for native DSH.
 class AgentWorkbenchHost extends ConsumerWidget {
   const AgentWorkbenchHost({
     super.key,
@@ -43,8 +38,8 @@ class AgentWorkbenchHost extends ConsumerWidget {
   final Widget nativeChild;
   final VoidCallback? onOpenDrawer;
 
-  /// Paint [WallpaperBackdrop] + transparent [Scaffold] around the host when
-  /// mounted standalone (outside [HomeShell]).
+  /// Paint [WallpaperBackdrop] around the external surface when mounted
+  /// standalone (outside [HomeShell]).
   final bool backdrop;
 
   @override
@@ -52,10 +47,8 @@ class AgentWorkbenchHost extends ConsumerWidget {
     // Keep the autoDispose catalog warm while switching between native DSH and
     // external tabs so tapping + or NewChatButton never drops back to loading.
     ref.watch(agentConversationCatalogProvider);
-    final workbench = ref.watch(agentWorkbenchProvider);
-    final activeTab = workbench.activeTab;
+    final activeTab = ref.watch(agentWorkbenchProvider.select((s) => s.activeTab));
     final externalTab = isExternalAgentTab(activeTab) ? activeTab : null;
-    final hasTabs = workbench.tabs.isNotEmpty;
 
     final Widget content = externalTab != null
         ? AgentConversationView(
@@ -65,36 +58,7 @@ class AgentWorkbenchHost extends ConsumerWidget {
           )
         : nativeChild;
 
-    final Widget body = !hasTabs
-        ? content
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SafeArea(
-                bottom: false,
-                child: AgentConversationTabBar(
-                  onNew: () => unawaited(openNewConversationEntry(context, ref)),
-                ),
-              ),
-              Expanded(
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeTop: true,
-                  child: content,
-                ),
-              ),
-            ],
-          );
-
-    final Widget framed = backdrop && (hasTabs || externalTab != null)
-        ? WallpaperBackdrop(
-            child: Scaffold(
-              backgroundColor: Colors.transparent,
-              resizeToAvoidBottomInset: false,
-              body: body,
-            ),
-          )
-        : body;
+    final Widget framed = backdrop && externalTab != null ? WallpaperBackdrop(child: content) : content;
 
     return AgentWorkbenchScope(child: framed);
   }

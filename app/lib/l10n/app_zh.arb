@@ -1021,7 +1021,7 @@
   "agentConvHistoricNoResumeHint": "这是只读历史会话，当前无法恢复。",
   "agentConvHistoricCliHint": "当前历史会话尚未启动实时终端，点击下方恢复会话以连接 CLI。",
   "agentConvNoMessagesYet": "还没有对话记录，可发送消息或切换到 CLI 查看实时输出。",
-  "agentConvRefreshTranscript": "刷新记录",
+  "agentConvReload": "重载对话",
   "agentConvOpenDrawer": "打开列表",
   "agentConvErrorCliMissingTitle": "未找到 CLI 或不可用",
   "agentConvErrorLoginRequiredTitle": "需要登录认证",
@@ -1621,6 +1621,24 @@
   "agentSidebarPreviewRoleUser": "你",
   "agentSidebarPreviewRoleAssistant": "回复",
   "agentSidebarPreviewRoleTool": "工具",
+  "agentSidebarDeleteAction": "删除对话",
+  "agentSidebarDeleteConfirmTitle": "永久删除「{title}」？",
+  "@agentSidebarDeleteConfirmTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "agentSidebarDeleteConfirmBody": "这将停止运行中的终端并永久移除此智能体对话记录，无法撤销。",
+  "agentSidebarDeleteFailed": "没能删除对话：{error}",
+  "@agentSidebarDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "androidShellTitle": "Android Shell",
   "androidShellEntryHint": "独立的系统命令通道，默认关闭",
   "androidShellSubtitle": "通过 Shizuku 或自连 ADB 在这台手机上执行 Android 系统命令，不是 Ubuntu 里的 bash。",
@@ -11040,6 +11058,53 @@
       }
     }
   },
+  "agentActivityTitle": "动态",
+  "agentActivitySectionNeedsInput": "待处理",
+  "agentActivitySectionUnread": "未读更新",
+  "agentActivitySectionRunning": "运行中",
+  "agentActivityEmptyTitle": "暂无待处理动态",
+  "agentActivityEmptyBody": "需要你确认、回答或有新回复的对话会显示在这里。",
+  "agentActivityOfflineTitle": "当前未连接主机",
+  "agentActivityOfflineBody": "连接主机后即可查看实时动态与运行中的对话。",
+  "agentActivityLoadFailed": "没能加载动态",
+  "agentActivityParentLead": "上级：{title}",
+  "@agentActivityParentLead": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "agentActivityCountSemantics": "{count} 项待处理动态",
+  "@agentActivityCountSemantics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "projectViewUnassigned": "未归入工作区",
+  "projectViewAllConversations": "全部对话",
+  "projectViewWorkspacesLoading": "正在读取这台主机的工作区…",
+  "projectViewWorkspacesFailed": "读不到这台主机的工作区，对话暂不按项目分组。",
+  "projectViewOffline": "连接主机后显示它的项目。",
+  "projectViewEmpty": "这台主机上还没有对话",
+  "projectViewGroupEmpty": "这里还没有对话",
+  "projectViewCurrent": "当前",
+  "projectViewContainsCurrent": "包含当前对话",
+  "projectViewExpand": "展开",
+  "projectViewCollapse": "收起",
+  "projectViewChildTask": "上方对话的子任务",
+  "projectViewLoadMore": "加载更多智能体对话",
+  "projectViewHistoryFailed": "读不到智能体对话，点按重试。",
+  "projectViewUpdated": "{time} 更新",
+  "@projectViewUpdated": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "pullRequestRowTitle": "PR",
   "pullRequestDraft": "草稿",
   "pullRequestMerged": "已合并",
@@ -12990,6 +13055,7 @@
   "shellNoMatchingChats": "没有相关对话",
   "shellSearchDifferentKeywords": "换个关键词，或用空格分开多个词",
   "shellArchived": "已归档",
+  "shellRestoreChat": "取消归档",
   "shellRestoreBeforeOpening": "已归档的对话需先恢复，才能打开",
   "shellRestoreAndOpen": "恢复并打开",
   "shellRestoreFailed": "没能恢复，稍后再试",
@@ -13396,6 +13462,16 @@
     "placeholders": {
       "path": {
         "type": "String"
+      }
+    }
+  },
+  "sidebarNavProjects": "项目",
+  "sidebarNavActivity": "动态",
+  "sidebarNavActivityWithCount": "动态，{count} 项",
+  "@sidebarNavActivityWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },

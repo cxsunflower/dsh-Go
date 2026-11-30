@@ -17,6 +17,7 @@ import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/ui_mode_state.dart';
 import 'package:dsh_app/state/voice_state.dart';
+import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/agents/agent_launch_sheet.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
@@ -530,6 +531,7 @@ void main() {
         session: 's1',
         states: {'s1': const ChatState(loading: false)},
         extra: [
+          workspacesProvider.overrideWithBuild((_, _) => const WorkspacesState(status: WorkspacesStatus.ready)),
           agentConversationCatalogProvider.overrideWith(
             (_) => legacy ? null : const [AgentConversationAgent(id: 'dsh'), AgentConversationAgent(id: 'codex')],
           ),

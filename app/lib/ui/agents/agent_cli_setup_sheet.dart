@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../state/agent_cli_operations_state.dart';
 import '../../state/agent_conversations_state.dart';
 import '../../state/agent_launch_profiles.dart';
 import '../../state/agent_profile_launch.dart';
@@ -310,6 +311,8 @@ class AgentCliSetupSheet extends ConsumerStatefulWidget {
 
   static const sheetKey = ValueKey<String>('agent-cli-setup-sheet');
   static const recheckButtonKey = ValueKey<String>('agent-cli-setup-recheck');
+  static const workingRowKey = ValueKey<String>('agent-cli-setup-working');
+  static const progressBarKey = ValueKey<String>('agent-cli-setup-progress-bar');
   static const docsButtonKey = ValueKey<String>('agent-cli-setup-docs');
   static const remoteHostButtonKey = ValueKey<String>('agent-cli-setup-remote');
   static const saveProfileButtonKey = ValueKey<String>('agent-cli-setup-save-profile');
@@ -326,11 +329,22 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
   late final HostRef _ownerHost;
   late final ReadListIdentity? _ownerIdentity;
   bool _hostRetired = false;
-  AgentCliAction? _runningAction;
+
+  /// The entry host and verified identity own this vendor's CLI operation.
+  AgentCliOperationKey? get _operationKey {
+    final identity = _ownerIdentity;
+    return identity == null
+        ? null
+        : AgentCliOperationKey(host: _ownerHost, identity: identity, agent: widget.agentId);
+  }
 
   Future<void> _manageCli(AgentCliAction action, String agentLabel, String hostName) async {
-    final run = ref.read(agentCliManagementProvider);
-    if (run == null || !_sameOwnerIdentityRead() || _runningAction != null) return;
+    final key = _operationKey;
+    if (key == null || !_sameOwnerIdentityRead()) return;
+    // The registry outlives this sheet: a reopened sheet on the same host and
+    // vendor sees the operation, and it must not be started twice.
+    final operations = ref.read(agentCliOperationsProvider.notifier);
+    if (operations.actionFor(key) != null) return;
     final l10n = context.l10n;
     if (action == AgentCliAction.uninstall) {
       final confirmed = await showAppDialog<bool>(
@@ -353,35 +367,31 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
       );
       if (confirmed != true || !mounted) return;
     }
-    if (!_sameOwnerIdentityRead() || ref.read(agentCliManagementProvider) != run || _runningAction != null) return;
+    if (!_sameOwnerIdentityRead() || operations.actionFor(key) != null) return;
     final catalog = ref.read(agentConversationCatalogProvider);
     final agent = catalog.isLoading || catalog.hasError
         ? null
         : catalog.value?.where((row) => row.id == widget.agentId).firstOrNull;
     if (agent?.cliManagement?.actions.contains(action) != true) return;
-    setState(() => _runningAction = action);
-    String notice;
-    try {
-      await run(widget.agentId, action);
-      notice = switch (action) {
-        AgentCliAction.install => l10n.agentCliInstalled(agentLabel),
-        AgentCliAction.update => l10n.agentCliUpdated(agentLabel),
-        AgentCliAction.uninstall => l10n.agentCliUninstalled(agentLabel),
-      };
-    } on DshRemoteException catch (error) {
-      notice = switch (error.code) {
-        'agent-cli-busy' => l10n.agentCliBusy,
-        'agent-cli-action-unavailable' => l10n.agentCliUnavailable,
-        _ => l10n.agentCliFailed,
-      };
-    } catch (_) {
-      notice = l10n.agentCliFailed;
-    }
-    if (!mounted) return;
-    setState(() => _runningAction = null);
-    if (!_sameOwnerIdentityRead() || ref.read(agentCliManagementProvider) != run) return;
+    final outcome = await operations.start(key, action);
+    if (outcome == null || !mounted) return;
+    // Completion refreshes the catalog on the host even if this sheet is gone;
+    // a dismissed sheet reports its result only through that state.
+    if (!_sameOwnerIdentityRead()) return;
     ref.invalidate(agentUiPreferencesProvider);
-    showBriefNotice(context, notice);
+    showBriefNotice(
+      context,
+      switch (outcome) {
+        AgentCliOperationOutcome.succeeded => switch (action) {
+          AgentCliAction.install => l10n.agentCliInstalled(agentLabel),
+          AgentCliAction.update => l10n.agentCliUpdated(agentLabel),
+          AgentCliAction.uninstall => l10n.agentCliUninstalled(agentLabel),
+        },
+        AgentCliOperationOutcome.busy => l10n.agentCliBusy,
+        AgentCliOperationOutcome.unavailable => l10n.agentCliUnavailable,
+        AgentCliOperationOutcome.failed => l10n.agentCliFailed,
+      },
+    );
   }
 
 
@@ -437,6 +447,18 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
         ? catalog?.where((agent) => agent.id == widget.agentId).firstOrNull?.cliManagement
         : null;
     final canManageCli = sameOwnerIdentity && ref.watch(agentCliManagementProvider) != null;
+    // The in-flight action lives outside this widget, so dismissing and
+    // reopening the sheet on the same host and vendor shows the real state.
+    final ownerIdentity = _ownerIdentity;
+    final operationKey = ownerIdentity == null || !sameOwnerIdentity
+        ? null
+        : AgentCliOperationKey(host: _ownerHost, identity: ownerIdentity, agent: widget.agentId);
+    final runningAction = operationKey == null
+        ? null
+        : ref.watch(agentCliOperationsProvider.select((operations) => operations[operationKey]));
+    final progressPercent = operationKey == null
+        ? null
+        : ref.watch(agentCliOperationProgressProvider.select((progress) => progress[operationKey]));
     final uiPrefs = ref.watch(agentUiPreferencesProvider);
     final installed = sameOwnerHost ? resolveHostCatalogAgent(catalog, widget.agentId) : null;
     final isEnabled = installed != null && uiPrefs.isEnabled(installed.id, agent: installed);
@@ -478,7 +500,7 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
     final canLaunchBase = detected != null && widget.profile == null;
 
     void launchDetected() {
-      if (!_sameOwnerHostRead() || _runningAction != null) return;
+      if (!_sameOwnerHostRead() || runningAction != null) return;
       HapticFeedback.selectionClick();
       final explicitWorkspace = _explicitWorkspace;
       final scopedDraft = _scopedInitialDraft;
@@ -625,7 +647,7 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
                           const SizedBox(height: 12),
                           FilledButton(
                             key: AgentCliSetupSheet.launchNowButtonKey,
-                            onPressed: _runningAction == null ? launchDetected : null,
+                            onPressed: runningAction == null ? launchDetected : null,
                             style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 44)),
                             child: Text(currentProfile?.name ?? agentLabel),
                           ),
@@ -649,15 +671,37 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
                   ),
                   SheetGroup(
                     children: [
-                      if (sameOwnerIdentity && _runningAction != null)
+                      if (runningAction != null) ...[
                         ListPageRow(
-                          leading: const SizedBox.square(
+                          key: AgentCliSetupSheet.workingRowKey,
+                          leading: SizedBox.square(
                             dimension: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              value: (progressPercent ?? 0) > 0 ? (progressPercent! / 100.0) : null,
+                            ),
                           ),
                           title: l10n.agentCliWorking,
+                          subtitle: switch (runningAction) {
+                            AgentCliAction.install => l10n.agentCliInstall,
+                            AgentCliAction.update => l10n.agentCliUpdate,
+                            AgentCliAction.uninstall => l10n.agentCliUninstall,
+                          },
+                          value: '${progressPercent ?? 0}%',
                           chevron: false,
                         ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              key: AgentCliSetupSheet.progressBarKey,
+                              value: (progressPercent ?? 0) / 100.0,
+                              minHeight: 4,
+                            ),
+                          ),
+                        ),
+                      ],
                       for (final action in cliManagement?.actions ?? const <AgentCliAction>{})
                         ListPageRow(
                           key: ValueKey('agent-cli-${action.name}'),
@@ -673,7 +717,7 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
                           },
                           subtitle: action == AgentCliAction.update ? cliManagement?.version : null,
                           chevron: false,
-                          onTap: canManageCli && _runningAction == null
+                          onTap: canManageCli && runningAction == null
                               ? () => unawaited(_manageCli(action, agentLabel, hostName))
                               : null,
                         ),

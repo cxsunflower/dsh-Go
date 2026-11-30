@@ -1,0 +1,24 @@
+{
+  "projectViewUnassigned": "Not in a workspace",
+  "projectViewAllConversations": "All conversations",
+  "projectViewWorkspacesLoading": "Reading this host’s workspaces…",
+  "projectViewWorkspacesFailed": "Couldn’t read this host’s workspaces. Conversations are listed without projects.",
+  "projectViewOffline": "Connect to a host to see its projects.",
+  "projectViewEmpty": "No conversations on this host yet",
+  "projectViewGroupEmpty": "No conversations here",
+  "projectViewCurrent": "Current",
+  "projectViewContainsCurrent": "Contains the current conversation",
+  "projectViewExpand": "Expand",
+  "projectViewCollapse": "Collapse",
+  "projectViewChildTask": "Task of the conversation above",
+  "projectViewLoadMore": "Load more agent conversations",
+  "projectViewHistoryFailed": "Couldn’t read agent conversations. Tap to retry.",
+  "projectViewUpdated": "Updated {time}",
+  "@projectViewUpdated": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  }
+}

@@ -108,6 +108,7 @@
   "shellNoMatchingChats": "No matching chats",
   "shellSearchDifferentKeywords": "Try another keyword, or separate words with spaces",
   "shellArchived": "Archived",
+  "shellRestoreChat": "Restore conversation",
   "shellRestoreBeforeOpening": "Restore this archived chat to open it",
   "shellRestoreAndOpen": "Restore and open",
   "shellRestoreFailed": "Couldn’t restore. Try again later.",

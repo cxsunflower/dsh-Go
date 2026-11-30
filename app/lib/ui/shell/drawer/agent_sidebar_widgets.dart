@@ -1,6 +1,5 @@
 // Shared visual primitives, status helpers, directory formatters, and
-// per-host sidebar mode / external-unread tracking for the mixed-agent drawer
-// and active tab strip.
+// per-host sidebar mode / external-unread tracking for the mixed-agent drawer.
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/agent_conversations_state.dart' show isPlaceholderAgentConversationTitle;
 import '../../../state/hosts_state.dart';
+import '../../../state/read_list_identity.dart';
 import '../../../state/session_search.dart' show folderLabel;
 import '../../agents/agent_brand_mark.dart';
 import '../../agents/provider_theme.dart';
@@ -82,6 +82,7 @@ class AgentSidebarSeenController extends Notifier<AgentSeenState> {
   @override
   AgentSeenState build() {
     ref.watch(activeHostProvider);
+    ref.watch(readListIdentityProvider);
     return const AgentSeenState();
   }
 
@@ -170,14 +171,31 @@ String agentConversationStatusLabel(String status, L10n l10n) {
   };
 }
 
+/// Extracts a bounded, single-line snippet from an unsent [draft], or null when
+/// [draft] is null, empty, or whitespace-only.
+String? agentDraftSnippet(String? draft, {int maxChars = 120}) {
+  if (draft == null || maxChars <= 0) return null;
+  for (final line in draft.split(RegExp(r'\r?\n'))) {
+    final clean = line.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (clean.isEmpty) continue;
+    final chars = clean.characters;
+    final bounded = chars.length <= maxChars ? clean : chars.take(maxChars).toString().trimRight();
+    if (bounded.isNotEmpty) return bounded;
+  }
+  return null;
+}
+
 String agentConversationDisplayTitle({
   required String agent,
   AgentConversation? conversation,
   String? titleOverride,
   String? dshSessionTitle,
   String? displayName,
+  String? draft,
   required L10n l10n,
 }) {
+  final custom = conversation?.customTitle?.trim();
+  if (custom != null && custom.isNotEmpty) return custom;
   final override = titleOverride?.trim();
   if (override != null && !isPlaceholderAgentConversationTitle(override, agent)) return override;
   final convTitle = conversation?.title.trim();
@@ -187,6 +205,8 @@ String agentConversationDisplayTitle({
   if (conversation == null) {
     final customName = displayName?.trim();
     if (customName != null && customName.isNotEmpty) return customName;
+    final snippet = agentDraftSnippet(draft);
+    if (snippet != null) return snippet;
     return isDshAgentId(agent) ? l10n.commonNewChat : '${agentDisplayName(agent, l10n)} · ${l10n.agentSidebarDraftBadge}';
   }
   return l10n.agentSidebarUntitled;

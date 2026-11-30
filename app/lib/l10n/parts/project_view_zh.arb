@@ -1,0 +1,24 @@
+{
+  "projectViewUnassigned": "未归入工作区",
+  "projectViewAllConversations": "全部对话",
+  "projectViewWorkspacesLoading": "正在读取这台主机的工作区…",
+  "projectViewWorkspacesFailed": "读不到这台主机的工作区，对话暂不按项目分组。",
+  "projectViewOffline": "连接主机后显示它的项目。",
+  "projectViewEmpty": "这台主机上还没有对话",
+  "projectViewGroupEmpty": "这里还没有对话",
+  "projectViewCurrent": "当前",
+  "projectViewContainsCurrent": "包含当前对话",
+  "projectViewExpand": "展开",
+  "projectViewCollapse": "收起",
+  "projectViewChildTask": "上方对话的子任务",
+  "projectViewLoadMore": "加载更多智能体对话",
+  "projectViewHistoryFailed": "读不到智能体对话，点按重试。",
+  "projectViewUpdated": "{time} 更新",
+  "@projectViewUpdated": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  }
+}

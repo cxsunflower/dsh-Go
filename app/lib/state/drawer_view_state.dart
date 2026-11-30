@@ -327,7 +327,7 @@ class DrawerViewController extends Notifier<DrawerView> {
   }
 
   /// Puts conversations back where [moveSessions] found them.
-  Future<void> restoreAssignments(Map<String, String?> previous) => _update((view) {
+  Future<void> restoreAssignments(Map<String, String?> previous, {bool Function()? isCurrent}) => _update((view) {
     final set = previous.keys.toSet();
     return view.copyWith(
       folders: [
@@ -342,7 +342,7 @@ class DrawerViewController extends Notifier<DrawerView> {
           ),
       ],
     );
-  });
+  }, isCurrent: isCurrent);
 
   /// Moves the folder at [oldIndex] to [newIndex] (its index once moved).
   Future<void> reorderFolders(int oldIndex, int newIndex) => _update((view) {
@@ -362,11 +362,13 @@ class DrawerViewController extends Notifier<DrawerView> {
     isCurrent: isCurrent,
   );
 
-  /// Drops members the host no longer has ([known]: every stored
+  /// The native inventory cannot attest to external agent sessions.
+  /// Drops native members the host no longer has ([known]: every stored
   /// conversation, archived ones included, so an unarchive finds its folder).
   Future<void> forgetMissing(Set<String> known) async {
     await _loading;
-    final stale = state.folders.any((f) => f.sessionIds.any((id) => !known.contains(id)));
+    bool keep(String id) => isDrawerAgentMember(id) || known.contains(id);
+    final stale = state.folders.any((f) => f.sessionIds.any((id) => !keep(id)));
     if (!stale) return;
     await _update(
       (view) => view.copyWith(
@@ -375,7 +377,7 @@ class DrawerViewController extends Notifier<DrawerView> {
             f.copyWith(
               sessionIds: [
                 for (final id in f.sessionIds)
-                  if (known.contains(id)) id,
+                  if (keep(id)) id,
               ],
             ),
         ],
@@ -429,6 +431,12 @@ class DrawerFilterController extends Notifier<DrawerFilter> {
 }
 
 final drawerFilterProvider = NotifierProvider<DrawerFilterController, DrawerFilter>(DrawerFilterController.new);
+
+// Folder membership is stored per host. External provider IDs also belong
+// to a particular verified account on that host.
+String drawerAgentMemberKey(ReadListIdentity owner, String conversationId) =>
+    'agent-row:${owner.digest}:$conversationId';
+bool isDrawerAgentMember(String member) => member.startsWith('agent-row:');
 
 /// Multi-select: null when off, else the chosen conversation ids.
 class DrawerSelectionController extends Notifier<Set<String>?> {

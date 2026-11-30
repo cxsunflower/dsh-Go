@@ -497,10 +497,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       // Another conversation: nothing of this one is read aloud any more.
       ref.read(readAloudProvider.notifier).stop();
       _switchDraft(next);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reportTitleRejection());
     });
     ref.listenManual(agentWorkbenchProvider.select((s) => activeNativeDraftTab(s)?.key), (_, nextDraftKey) {
       if (ref.read(currentSessionProvider) != null) return;
       _switchDraft(null, keyOverride: nativeDraftKeyFor(sessionId: null, draftTabKey: nextDraftKey));
+    });
+    // A draft renamed before its first send keeps its name locally even when the
+    // host refuses it; only the surface showing that conversation says so.
+    ref.listenManual(agentConversationTitleRejectionsProvider, (_, _) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reportTitleRejection());
     });
     ref.listenManual(activeConnectionProvider.select((c) => c.value?.client), (_, _) {
       _dropPreparedPhoneSkill();
@@ -527,6 +533,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         _takeComposerInsert();
       }
       if (mounted && ref.read(readyComposeProvider) != null) _takeCompose();
+      // A refusal reported before this screen opened waits for a visible surface.
+      if (mounted) _reportTitleRejection();
     });
   }
 
@@ -1286,6 +1294,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// Says once that the host refused a title the user chose, and only for the
+  /// native conversation actually on screen. A refusal made while another tab
+  /// was visible stays queued for whichever surface shows that conversation.
+  void _reportTitleRejection() {
+    if (!mounted || !_routeCurrent) return;
+    final sessionId = ref.read(visibleNativeSessionProvider);
+    if (sessionId == null) return;
+    final target = 'dsh:$sessionId';
+    final rejections = ref.read(agentConversationTitleRejectionsProvider.notifier);
+    if (!ref.read(agentConversationTitleRejectionsProvider).contains(target)) return;
+    if (!rejections.acknowledge(target)) return;
+    _toast(appL10n.shellRenameFailed);
+  }
+
   // ---------------------------------------------------------------------------
   // 生成模式 (docs/design/media-generation.md §4.2)
 
@@ -1739,8 +1761,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         );
       }
     }
-    final standaloneHasTabs =
-        !inWorkbench && ref.watch(agentWorkbenchProvider.select((s) => s.tabs.isNotEmpty));
     final multiAgent = ref.watch(agentConversationCatalogProvider.select((c) => hasExternalAgents(c.value)));
     final hasCustomProfiles = ref.watch(agentLaunchProfilesProvider.select((p) => p.value?.isNotEmpty ?? false));
     final l10n = context.l10n;
@@ -2055,7 +2075,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final headerHeight = typing ? MediaQuery.paddingOf(context).top + AppSpace.sm : ChatHeader.heightOf(context);
 
     Widget backdrop(Widget child) {
-      final framed = widget.backdrop && !standaloneHasTabs ? WallpaperBackdrop(child: child) : child;
+      final framed = widget.backdrop ? WallpaperBackdrop(child: child) : child;
       return _toTop == null ? framed : PrimaryScrollController(controller: _toTop, child: framed);
     }
 
@@ -2556,13 +2576,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         ),
       ),
     );
-    final traced = UiTrace(scope: 'chat', child: screen);
-    if (!standaloneHasTabs) return traced;
-    return AgentWorkbenchHost(
-      nativeChild: traced,
-      onOpenDrawer: widget.onOpenDrawer,
-      backdrop: widget.backdrop,
-    );
+    return UiTrace(scope: 'chat', child: screen);
   }
 
   /// What sits on the composer's top-left edge: 「自动允许中 ×」 while this

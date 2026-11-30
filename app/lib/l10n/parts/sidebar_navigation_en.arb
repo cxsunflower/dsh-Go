@@ -1,0 +1,5 @@
+{
+  "sidebarNavProjects": "Projects",
+  "sidebarNavActivity": "Activity",
+  "sidebarNavActivityWithCount": "{count, plural, =1{Activity, 1 item} other{Activity, {count} items}}"
+}

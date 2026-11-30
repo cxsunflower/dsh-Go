@@ -40,6 +40,7 @@ class RecordedCreateTask {
     required this.blockedBy,
     required this.write,
     required this.sourceTaskId,
+    this.language,
   });
 
   final String leadId;
@@ -50,6 +51,7 @@ class RecordedCreateTask {
   final List<String> blockedBy;
   final bool write;
   final String? sourceTaskId;
+  final String? language;
 }
 
 @immutable
@@ -137,6 +139,7 @@ class FakeCollaborationBackend implements CollaborationBackend {
     List<String> blockedBy = const [],
     bool write = false,
     String? sourceTaskId,
+    String? language,
   }) async {
     final recorded = RecordedCreateTask(
       leadId: leadId,
@@ -147,6 +150,7 @@ class FakeCollaborationBackend implements CollaborationBackend {
       blockedBy: List<String>.unmodifiable(blockedBy),
       write: write,
       sourceTaskId: sourceTaskId,
+      language: language,
     );
     createdTasks.add(recorded);
     if (createError case final error?) throw error;

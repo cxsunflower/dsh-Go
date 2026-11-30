@@ -1,0 +1,12 @@
+{
+  "sidebarNavProjects": "项目",
+  "sidebarNavActivity": "动态",
+  "sidebarNavActivityWithCount": "动态，{count} 项",
+  "@sidebarNavActivityWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}

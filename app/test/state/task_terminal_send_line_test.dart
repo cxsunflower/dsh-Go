@@ -175,6 +175,7 @@ class _StubCollaborationBackend implements CollaborationBackend {
     List<String> blockedBy = const [],
     bool write = false,
     String? sourceTaskId,
+    String? language,
   }) => throw UnimplementedError();
 
   @override
@@ -210,6 +211,9 @@ class _StubAgentBackend implements AgentConversationBackend {
   ];
 
   @override
+  Future<bool> supportsManagement() async => false;
+
+  @override
   Future<AgentConversationPage> history(AgentHistoryQuery query) async =>
       const AgentConversationPage(conversations: []);
 
@@ -225,8 +229,27 @@ class _StubAgentBackend implements AgentConversationBackend {
   }) => throw UnimplementedError();
 
   @override
-  Future<AgentConversation> resume(String id, {required String requestId, String surface = 'chat'}) =>
-      throw UnimplementedError();
+  Future<AgentConversation> resume(
+    String id, {
+    required String requestId,
+    String surface = 'chat',
+    bool restart = false,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<AgentConversation> update(
+    String id, {
+    required String requestId,
+    String? title,
+    bool? pinned,
+    bool? archived,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<String> renameNativeSession(String sessionId, String title) => throw UnimplementedError();
+
+  @override
+  Future<void> delete(String id, {required String requestId}) => throw UnimplementedError();
 
   @override
   Future<List<CollaborationItem>> transcript(String id) async => const [];

@@ -1,6 +1,8 @@
 // Bottom sheets for mixed-agent collaboration: manual task creation, Lead goal
 // auto-decomposition, and task details with complete/cancel actions.
 
+import 'dart:async';
+
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -165,6 +167,7 @@ class CreateCollaborationTaskSheet extends ConsumerStatefulWidget {
   static Key agentOptionKey(String agentId) => ValueKey<String>('collab-create-agent-$agentId');
   static Key dependencyOptionKey(String taskId) => ValueKey<String>('collab-create-dep-$taskId');
   static Key sourceOptionKey(String taskId) => ValueKey<String>('collab-create-source-$taskId');
+  static Key languageOptionKey(String lang) => ValueKey<String>('collab-create-lang-$lang');
 
   @override
   ConsumerState<CreateCollaborationTaskSheet> createState() => _CreateCollaborationTaskSheetState();
@@ -175,6 +178,7 @@ class _CreateCollaborationTaskSheetState extends ConsumerState<CreateCollaborati
   final _descriptionController = TextEditingController();
 
   late String? _agent = widget.board.agents.isEmpty ? null : widget.board.agents.first;
+  late String _language = ref.read(agentUiPreferencesProvider).orchestrationLanguage;
   bool _write = false;
   bool _writePickedByUser = false;
   final Set<String> _blockedBy = <String>{};
@@ -249,6 +253,7 @@ class _CreateCollaborationTaskSheetState extends ConsumerState<CreateCollaborati
             blockedBy: orderedDeps,
             write: _write,
             sourceTaskId: _sourceTaskId,
+            language: _language,
           );
       if (!mounted) return;
       Navigator.of(context).pop(created);
@@ -360,6 +365,38 @@ class _CreateCollaborationTaskSheetState extends ConsumerState<CreateCollaborati
                                     _writePickedByUser = true;
                                     _write = value;
                                   }),
+                          ),
+                        ),
+                        ListPageRow(
+                          title: l10n.orchestrationMessageLanguage,
+                          chevron: false,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final entry in [
+                                (id: 'zh', label: l10n.orchestrationMessageLanguageZh),
+                                (id: 'en', label: l10n.orchestrationMessageLanguageEn),
+                              ]) ...[
+                                if (entry.id == 'en') const SizedBox(width: 6),
+                                ChoiceChip(
+                                  key: CreateCollaborationTaskSheet.languageOptionKey(entry.id),
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  selected: _language == entry.id,
+                                  onSelected: _submitting
+                                      ? null
+                                      : (_) {
+                                          _mutateForm(() => _language = entry.id);
+                                          unawaited(
+                                            ref
+                                                .read(agentUiPreferencesProvider.notifier)
+                                                .setOrchestrationLanguage(entry.id),
+                                          );
+                                        },
+                                  label: Text(entry.label),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ],
@@ -484,6 +521,7 @@ class LeadGoalSheet extends ConsumerStatefulWidget {
   static const submitButtonKey = ValueKey<String>('collab-goal-submit');
 
   static Key preferredAgentKey(String agentId) => ValueKey<String>('collab-goal-agent-$agentId');
+  static Key languageOptionKey(String lang) => ValueKey<String>('collab-goal-lang-$lang');
 
   @override
   ConsumerState<LeadGoalSheet> createState() => _LeadGoalSheetState();
@@ -492,6 +530,7 @@ class LeadGoalSheet extends ConsumerStatefulWidget {
 class _LeadGoalSheetState extends ConsumerState<LeadGoalSheet> {
   final _goalController = TextEditingController();
   final Set<String> _preferred = <String>{};
+  late String _language = ref.read(agentUiPreferencesProvider).orchestrationLanguage;
   bool _submitting = false;
   String? _goalError;
   String? _submitError;
@@ -538,7 +577,7 @@ class _LeadGoalSheetState extends ConsumerState<LeadGoalSheet> {
     try {
       await ref
           .read(collaborationBoardProvider(widget.leadId).notifier)
-          .sendLeadGoal(goal, preferredAgents: orderedPreferred, requestId: _requestId);
+          .sendLeadGoal(goal, preferredAgents: orderedPreferred, requestId: _requestId, language: _language);
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (error) {
@@ -592,6 +631,35 @@ class _LeadGoalSheetState extends ConsumerState<LeadGoalSheet> {
                         alignLabelWithHint: true,
                         border: const OutlineInputBorder(borderRadius: AppShape.radiusMd),
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    _FieldHeading(l10n.orchestrationMessageLanguage),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final entry in [
+                          (id: 'zh', label: l10n.orchestrationMessageLanguageZh),
+                          (id: 'en', label: l10n.orchestrationMessageLanguageEn),
+                        ])
+                          ChoiceChip(
+                            key: LeadGoalSheet.languageOptionKey(entry.id),
+                            selected: _language == entry.id,
+                            onSelected: _submitting
+                                ? null
+                                : (_) {
+                                    setState(() {
+                                      _requestId = newCollaborationRequestId();
+                                      _language = entry.id;
+                                    });
+                                    unawaited(
+                                      ref.read(agentUiPreferencesProvider.notifier).setOrchestrationLanguage(entry.id),
+                                    );
+                                  },
+                            label: Text(entry.label),
+                          ),
+                      ],
                     ),
                     if (widget.availableAgents.isNotEmpty) ...[
                       const SizedBox(height: 16),

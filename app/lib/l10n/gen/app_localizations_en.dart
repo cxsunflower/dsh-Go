@@ -1776,7 +1776,7 @@ class L10nEn extends L10n {
   String get agentConvNoMessagesYet => 'No transcript items yet. Send a message or switch to CLI for live output.';
 
   @override
-  String get agentConvRefreshTranscript => 'Refresh transcript';
+  String get agentConvReload => 'Reload conversation';
 
   @override
   String get agentConvOpenDrawer => 'Open navigation';
@@ -2546,6 +2546,23 @@ class L10nEn extends L10n {
 
   @override
   String get agentSidebarPreviewRoleTool => 'Tool';
+
+  @override
+  String get agentSidebarDeleteAction => 'Delete conversation';
+
+  @override
+  String agentSidebarDeleteConfirmTitle(String title) {
+    return 'Delete “$title” permanently?';
+  }
+
+  @override
+  String get agentSidebarDeleteConfirmBody =>
+      'This stops any running terminal and permanently removes this agent conversation. This cannot be undone.';
+
+  @override
+  String agentSidebarDeleteFailed(String error) {
+    return 'Couldn’t delete conversation: $error';
+  }
 
   @override
   String get androidShellTitle => 'Android Shell';
@@ -19446,6 +19463,97 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get agentActivityTitle => 'Activity';
+
+  @override
+  String get agentActivitySectionNeedsInput => 'Needs input';
+
+  @override
+  String get agentActivitySectionUnread => 'Unread';
+
+  @override
+  String get agentActivitySectionRunning => 'Running';
+
+  @override
+  String get agentActivityEmptyTitle => 'All caught up';
+
+  @override
+  String get agentActivityEmptyBody => 'Conversations waiting for your input or with unread updates will appear here.';
+
+  @override
+  String get agentActivityOfflineTitle => 'Host disconnected';
+
+  @override
+  String get agentActivityOfflineBody => 'Connect to this host to view live activity and running conversations.';
+
+  @override
+  String get agentActivityLoadFailed => 'Couldn’t load activity';
+
+  @override
+  String agentActivityParentLead(String title) {
+    return 'Lead: $title';
+  }
+
+  @override
+  String agentActivityCountSemantics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count actionable conversations',
+      one: '1 actionable conversation',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get projectViewUnassigned => 'Not in a workspace';
+
+  @override
+  String get projectViewAllConversations => 'All conversations';
+
+  @override
+  String get projectViewWorkspacesLoading => 'Reading this host’s workspaces…';
+
+  @override
+  String get projectViewWorkspacesFailed =>
+      'Couldn’t read this host’s workspaces. Conversations are listed without projects.';
+
+  @override
+  String get projectViewOffline => 'Connect to a host to see its projects.';
+
+  @override
+  String get projectViewEmpty => 'No conversations on this host yet';
+
+  @override
+  String get projectViewGroupEmpty => 'No conversations here';
+
+  @override
+  String get projectViewCurrent => 'Current';
+
+  @override
+  String get projectViewContainsCurrent => 'Contains the current conversation';
+
+  @override
+  String get projectViewExpand => 'Expand';
+
+  @override
+  String get projectViewCollapse => 'Collapse';
+
+  @override
+  String get projectViewChildTask => 'Task of the conversation above';
+
+  @override
+  String get projectViewLoadMore => 'Load more agent conversations';
+
+  @override
+  String get projectViewHistoryFailed => 'Couldn’t read agent conversations. Tap to retry.';
+
+  @override
+  String projectViewUpdated(String time) {
+    return 'Updated $time';
+  }
+
+  @override
   String get pullRequestRowTitle => 'PR';
 
   @override
@@ -22762,6 +22870,9 @@ class L10nEn extends L10n {
   String get shellArchived => 'Archived';
 
   @override
+  String get shellRestoreChat => 'Restore conversation';
+
+  @override
   String get shellRestoreBeforeOpening => 'Restore this archived chat to open it';
 
   @override
@@ -23383,6 +23494,23 @@ class L10nEn extends L10n {
   @override
   String shellQuickPanelHint(String path) {
     return 'Change these in $path';
+  }
+
+  @override
+  String get sidebarNavProjects => 'Projects';
+
+  @override
+  String get sidebarNavActivity => 'Activity';
+
+  @override
+  String sidebarNavActivityWithCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Activity, $count items',
+      one: 'Activity, 1 item',
+    );
+    return '$_temp0';
   }
 
   @override

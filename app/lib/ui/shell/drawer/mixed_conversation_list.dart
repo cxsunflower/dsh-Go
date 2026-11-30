@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../state/agent_conversations_state.dart';
+import '../../../state/draft_store.dart';
 import '../../../state/drawer_view_state.dart';
 import '../../../state/hosts_state.dart';
 import '../../../state/read_list_identity.dart';
@@ -19,15 +20,16 @@ import '../../../state/session_attention_state.dart';
 import '../../../state/session_created_state.dart';
 import '../../../state/sessions_state.dart';
 import '../../../state/workspaces_state.dart';
+import '../../agents/agent_conversation_actions.dart';
 import '../../agents/collaboration_sheets.dart' show describeCollaborationError;
 import '../../agents/provider_theme.dart';
-import '../../common/app_sheet.dart';
 import '../../common/empty_view.dart';
 import '../../common/status_dot.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../sessions_drawer.dart' show sessionSelectionColor, sessionTitle;
 import 'agent_sidebar_widgets.dart';
+import 'agent_drawer_selection.dart';
 import 'drawer_actions.dart';
 import 'drawer_list.dart';
 import 'folder_header.dart';
@@ -41,6 +43,7 @@ class _MixedAgentEntry {
     required this.entryKey,
     required this.agent,
     required this.title,
+    this.subtitle,
     required this.status,
     required this.updatedAt,
     required this.surface,
@@ -55,6 +58,7 @@ class _MixedAgentEntry {
   final String entryKey;
   final String agent;
   final String title;
+  final String? subtitle;
   final String status;
   final DateTime updatedAt;
   final String surface;
@@ -91,6 +95,11 @@ class MixedConversationList extends ConsumerWidget {
   final DateTime? now;
   final bool readOnly;
 
+  static const actionSheetKey = ValueKey<String>('mixed-agent-action-sheet');
+  static const actionSwitchChatKey = ValueKey<String>('mixed-agent-action-chat');
+  static const actionSwitchCliKey = ValueKey<String>('mixed-agent-action-cli');
+  static const actionCloseTabKey = ValueKey<String>('mixed-agent-action-close');
+  static const actionDeleteKey = ValueKey<String>('mixed-agent-action-delete');
   static Key externalTileKey(String key) => ValueKey<String>('mixed-agent-$key');
   static Key childTaskTileKey(String leadId, String key) => ValueKey<String>('mixed-child-$leadId-$key');
 
@@ -109,14 +118,35 @@ class MixedConversationList extends ConsumerWidget {
     final sort = ref.watch(drawerViewProvider.select((v) => v.sort));
     final host = ref.watch(activeHostProvider);
     final identity = ref.watch(readListIdentityProvider);
-    final catalog = ref.watch(agentConversationCatalogProvider).value ?? const <AgentConversationAgent>[];
-    final catalogById = {for (final a in catalog) a.id: a};
+    final preferenceOwner = ref.watch(verifiedHostPreferenceIdentityProvider);
+    final drawerView = ref.watch(drawerViewProvider);
+    final folders = drawerView.folderOf;
+    String? memberKey(AgentConversation? row) => preferenceOwner == null || row == null || isDshAgentId(row.agent)
+        ? null
+        : drawerAgentMemberKey(preferenceOwner, row.id);
 
     final workbench = ref.watch(agentWorkbenchProvider);
     final activeTab = workbench.activeTab;
     final externalActive = activeTab != null && (!isDshAgentId(activeTab.agent) || activeTab.dshSessionId == null);
 
     final knownTitles = ref.watch(agentConversationTitlesProvider);
+    final selectedWorkspace = ref.watch(selectedWorkspaceProvider);
+    final needsAllForTabs =
+        selectedWorkspace != null &&
+        localTabs.any(
+          (t) => t.conversation != null && !isDshAgentId(t.agent) && !historyById.containsKey(t.conversation!.id),
+        );
+    final allHistoryById = needsAllForTabs
+        ? {
+            for (final row
+                in ref
+                        .watch(agentConversationHistoryProvider(const AgentHistoryQuery(scope: 'all')))
+                        .value
+                        ?.conversations ??
+                    const <AgentConversation>[])
+              row.id: row,
+          }
+        : const <String, AgentConversation>{};
 
     // Observe external rows (deduplicated by id, preferring authoritative host
     // rows) to maintain per-host unread indicators.
@@ -124,7 +154,7 @@ class MixedConversationList extends ConsumerWidget {
     for (final tab in workbench.tabs) {
       if (tab.conversation != null && !isDshAgentId(tab.agent)) {
         final conv = tab.conversation!;
-        observedById[conv.id] = historyById[conv.id] ?? conv;
+        observedById[conv.id] = historyById[conv.id] ?? allHistoryById[conv.id] ?? conv;
       }
     }
     for (final conv in historyById.values) {
@@ -136,9 +166,7 @@ class MixedConversationList extends ConsumerWidget {
     final activeConvId = activeTab?.conversation?.id;
     if (observedExternal.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted &&
-            ref.read(activeHostProvider) == host &&
-            ref.read(readListIdentityProvider) == identity) {
+        if (context.mounted && ref.read(activeHostProvider) == host && ref.read(readListIdentityProvider) == identity) {
           ref.read(agentSidebarSeenProvider.notifier).observe(observedExternal, activeConversationId: activeConvId);
         }
       });
@@ -172,10 +200,36 @@ class MixedConversationList extends ConsumerWidget {
       return nativeIds.contains(conv.id);
     }
 
+    bool draftInSelectedWorkspace(AgentConversationTab tab) {
+      if (selectedWorkspace == null) return true;
+      if (tab.workspaceId != null) return tab.workspaceId == selectedWorkspace.workspaceId;
+      final cwd = tab.cwd;
+      return cwd != null && normalizeConversationDir(cwd) == normalizeConversationDir(selectedWorkspace.path);
+    }
+
+    String? resolveDraftText(AgentConversationTab tab) {
+      if (readOnly) return null;
+      if (isDshAgentId(tab.agent) && tab.dshSessionId == null && tab.conversation == null) {
+        final ownedByCurrentWorkbench = workbench.tabs.any(
+          (candidate) =>
+              candidate.key == tab.key &&
+              isDshAgentId(candidate.agent) &&
+              candidate.dshSessionId == null &&
+              candidate.conversation == null,
+        );
+        if (ownedByCurrentWorkbench) {
+          final liveDraft = ref.watch(draftStoreProvider.select((s) => s.drafts['new:${tab.key}']?.text));
+          if (liveDraft != null && liveDraft.trim().isNotEmpty) return liveDraft;
+        }
+      }
+      return tab.draft;
+    }
+
     for (final tab in localTabs) {
       final tabConv = tab.conversation;
-      final hostRow = tabConv == null ? null : historyById[tabConv.id];
+      final hostRow = tabConv == null ? null : (historyById[tabConv.id] ?? allHistoryById[tabConv.id]);
       final conv = hostRow ?? tabConv;
+      if (conv?.archived == true || conv == null && !draftInSelectedWorkspace(tab)) continue;
       if ((isDshAgentId(tab.agent) && tab.dshSessionId != null) || representsExistingDsh(conv)) {
         if (conv != null) seenConvIds.add(conv.id);
         continue;
@@ -185,20 +239,29 @@ class MixedConversationList extends ConsumerWidget {
       final titleOverride = conv == null
           ? null
           : (hostRow != null && !isPlaceholderAgentConversationTitle(hostRow.title, hostRow.agent)
-              ? hostRow.title
-              : knownTitles[conv.id]);
+                ? hostRow.title
+                : knownTitles[conv.id]);
+      final draftText = conv == null ? resolveDraftText(tab) : null;
+      final draftSnippet = agentDraftSnippet(draftText);
+      final customName = conv == null ? tab.displayName?.trim() : null;
+      final hasCustomName = customName != null && customName.isNotEmpty;
       final title = agentConversationDisplayTitle(
         agent: tab.agent,
         conversation: conv,
         titleOverride: titleOverride,
-        displayName: conv == null ? tab.displayName : null,
+        displayName: hasCustomName ? customName : null,
+        draft: draftText,
         l10n: l10n,
       );
+      final subtitle = conv == null && hasCustomName && draftSnippet != null && draftSnippet != title
+          ? draftSnippet
+          : null;
       allExternalEntries.add(
         _MixedAgentEntry(
           entryKey: 'tab:${tab.key}',
           agent: tab.agent,
           title: title,
+          subtitle: subtitle,
           status: conv?.status ?? 'draft',
           updatedAt: conv?.updatedAt ?? DateTime.now().toUtc(),
           surface: tab.surface,
@@ -215,7 +278,9 @@ class MixedConversationList extends ConsumerWidget {
     for (final conv in historyById.values) {
       if (!seenConvIds.add(conv.id) || representsExistingDsh(conv)) continue;
       final hasMatchingLead = conv.leadId != null && nativeIds.contains(conv.leadId);
-      if (!isAgentConversationOpenStatus(conv.status) && !hasMatchingLead) continue;
+      if (!agentDrawerIncludesRow(conv, filed: folders.containsKey(memberKey(conv)), hasLead: hasMatchingLead)) {
+        continue;
+      }
       allExternalEntries.add(
         _MixedAgentEntry(
           entryKey: 'conv:${conv.id}',
@@ -250,11 +315,21 @@ class MixedConversationList extends ConsumerWidget {
     final childrenByLead = <String, List<_MixedAgentEntry>>{};
     final standaloneExternal = <_MixedAgentEntry>[];
     final nativeBlocks = blocks ?? const <DrawerBlock>[];
-    final listedNativeIds = {for (final block in nativeBlocks) for (final row in block.items) row.sessionId};
+    final listedNativeIds = {
+      for (final block in nativeBlocks)
+        for (final row in block.items) row.sessionId,
+    };
+    final externalByFolder = <String, List<_MixedAgentEntry>>{};
+    final pinnedExternal = <_MixedAgentEntry>[];
     for (final entry in allExternalEntries) {
       if (!matchesFilter(entry)) continue;
       final leadId = entry.leadId;
-      if (leadId != null && listedNativeIds.contains(leadId)) {
+      final folderId = folders[memberKey(entry.conversation)];
+      if (filter == DrawerFilter.all && folderId != null) {
+        externalByFolder.putIfAbsent(folderId, () => []).add(entry);
+      } else if (filter == DrawerFilter.all && entry.conversation?.pinned == true) {
+        pinnedExternal.add(entry);
+      } else if (leadId != null && listedNativeIds.contains(leadId)) {
         childrenByLead.putIfAbsent(leadId, () => []).add(entry);
       } else {
         standaloneExternal.add(entry);
@@ -297,71 +372,17 @@ class MixedConversationList extends ConsumerWidget {
       onCloseDrawer();
     }
 
-    Future<void> showExternalActions(_MixedAgentEntry entry) async {
-      final tab = entry.tab;
-      if (tab == null) return;
-      final agentSpec = catalogById[tab.agent];
-      final canChat = agentSpec?.chat ?? true;
-      final canCli = agentSpec?.cli ?? false;
-      final action = await showAppSheet<String>(
+    Future<void> showExternalActions(_MixedAgentEntry entry) {
+      if (entry.tab == null && entry.conversation == null) return Future.value();
+      return showAgentConversationActions(
         context,
-        builder: (sheet) => SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SheetHeader(entry.title),
-              SheetGroup(
-                children: [
-                  if (canChat && tab.surface != 'chat')
-                    ListTile(
-                      leading: const Icon(AppIcons.chat),
-                      title: Text(sheet.l10n.agentSidebarSwitchToChat),
-                      onTap: () => Navigator.pop(sheet, 'chat'),
-                    ),
-                  if (canCli && tab.surface != 'cli')
-                    ListTile(
-                      leading: const Icon(AppIcons.terminal),
-                      title: Text(sheet.l10n.agentSidebarSwitchToCli),
-                      onTap: () => Navigator.pop(sheet, 'cli'),
-                    ),
-                  ListTile(
-                    leading: const Icon(AppIcons.close),
-                    title: Text(sheet.l10n.agentSidebarCloseTabOnly),
-                    subtitle: Text(sheet.l10n.agentSidebarCloseTabNotice),
-                    onTap: () => Navigator.pop(sheet, 'close'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        ),
+        ref,
+        title: entry.title,
+        conversation: entry.conversation,
+        tab: entry.tab,
+        onCloseDrawer: onCloseDrawer,
+        allowSelection: !readOnly,
       );
-      if (!context.mounted ||
-          action == null ||
-          ref.read(activeHostProvider) != host ||
-          ref.read(readListIdentityProvider) != identity) {
-        return;
-      }
-      final notifier = ref.read(agentWorkbenchProvider.notifier);
-      switch (action) {
-        case 'chat':
-          notifier.setSurface(tab.key, 'chat');
-          notifier.activate(tab.key);
-          onCloseDrawer();
-        case 'cli':
-          notifier.setSurface(tab.key, 'cli');
-          notifier.activate(tab.key);
-          onCloseDrawer();
-        case 'close':
-          notifier.close(tab.key);
-          final next = ref.read(agentWorkbenchProvider).activeTab;
-          if (next != null && isDshAgentId(next.agent)) {
-            ref.read(currentSessionProvider.notifier).select(next.dshSessionId);
-          }
-      }
     }
 
     final selectionNotifier = ref.read(drawerSelectionProvider.notifier);
@@ -394,6 +415,7 @@ class MixedConversationList extends ConsumerWidget {
     }
 
     Widget externalTile(_MixedAgentEntry entry, {double indent = 0, bool isChild = false}) {
+      final key = memberKey(entry.conversation);
       return _ExternalConversationTile(
         key: isChild && entry.leadId != null
             ? childTaskTileKey(entry.leadId!, entry.entryKey)
@@ -401,9 +423,13 @@ class MixedConversationList extends ConsumerWidget {
         entry: entry,
         indent: indent,
         isChild: isChild,
-        dimmedForSelect: selecting,
-        onTap: selecting ? null : () => openExternal(entry),
-        onLongPress: selecting || entry.tab == null ? null : () => unawaited(showExternalActions(entry)),
+        selecting: selecting,
+        selectable: key != null,
+        selected: key != null && selection?.contains(key) == true,
+        onTap: selecting ? (key == null ? null : () => selectionNotifier.toggle(key)) : () => openExternal(entry),
+        onLongPress: selecting || readOnly || (entry.tab == null && entry.conversation == null)
+            ? null
+            : () => unawaited(showExternalActions(entry)),
       );
     }
 
@@ -430,6 +456,18 @@ class MixedConversationList extends ConsumerWidget {
       add(key, (_) => KeyedSubtree(key: key, child: leading!));
     }
 
+    final pinnedNative = nativeBlocks.whereType<PinnedBlock>().firstOrNull;
+    if (pinnedNative != null || pinnedExternal.isNotEmpty) {
+      const key = ValueKey('pinned-label');
+      add(key, (_) => DrawerEyebrow(l10n.commonPin, key: key));
+      for (final entry in pinnedExternal) {
+        add(externalTileKey(entry.entryKey), (_) => externalTile(entry));
+      }
+      for (final s in pinnedNative?.items ?? const <SessionSummary>[]) {
+        addNativeWithChildren(s);
+      }
+    }
+
     if (standaloneExternal.isNotEmpty) {
       const eyebrowKey = ValueKey('mixed-external-label');
       add(eyebrowKey, (_) => DrawerEyebrow(l10n.agentSidebarOpenSection, key: eyebrowKey));
@@ -438,9 +476,18 @@ class MixedConversationList extends ConsumerWidget {
       }
     }
 
-    final hasExternalVisible = standaloneExternal.isNotEmpty || childrenByLead.isNotEmpty;
+    final hasExternalVisible = allExternalEntries.any(matchesFilter);
+    // A workspace may contain a folder with external members only.
+    final nativeFolders = {for (final b in nativeBlocks.whereType<FolderBlock>()) b.folder.id: b};
+    final organized = [
+      ...nativeBlocks.whereType<FilteredBlock>(),
+      for (final f in drawerView.folders)
+        if (nativeFolders[f.id] != null || externalByFolder.containsKey(f.id))
+          nativeFolders[f.id] ?? FolderBlock(f, const []),
+      ...nativeBlocks.whereType<DayBlock>(),
+    ];
     var foldersLabelled = false;
-    for (final block in nativeBlocks) {
+    for (final block in organized) {
       switch (block) {
         case FilteredBlock(filter: final matching, :final items) when items.isEmpty:
           if (!hasExternalVisible) {
@@ -451,12 +498,8 @@ class MixedConversationList extends ConsumerWidget {
           for (final s in items) {
             addNativeWithChildren(s);
           }
-        case PinnedBlock(:final items):
-          const key = ValueKey('pinned-label');
-          add(key, (_) => DrawerEyebrow(l10n.commonPin, key: key));
-          for (final s in items) {
-            addNativeWithChildren(s);
-          }
+        case PinnedBlock():
+          break;
         case FolderBlock(:final folder, :final items):
           if (!foldersLabelled) {
             foldersLabelled = true;
@@ -469,7 +512,7 @@ class MixedConversationList extends ConsumerWidget {
             (_) => DrawerFolderHeader(
               key: headerKey,
               folder: folder,
-              count: items.length,
+              count: items.length + (externalByFolder[folder.id]?.length ?? 0),
               onTap: () => ref.read(drawerViewProvider.notifier).toggleCollapsed(folder.id),
               onLongPress: () {
                 if (!readOnly) folderActionsFlow(context, ref, folder, onNewChat: onCloseDrawer);
@@ -483,11 +526,17 @@ class MixedConversationList extends ConsumerWidget {
               key: bodyKey,
               open: !folder.collapsed,
               childrenBuilder: () => [
-                for (final s in items) ...[
-                  nativeTile(s, inFolder: true),
-                  if (childrenByLead[s.sessionId] case final children?)
-                    for (final child in children)
-                      externalTile(child, indent: SessionTile.folderIndent + 22.0, isChild: true),
+                for (final pinnedFirst in const [true, false]) ...[
+                  for (final entry in externalByFolder[folder.id] ?? const <_MixedAgentEntry>[])
+                    if ((entry.conversation?.pinned ?? false) == pinnedFirst)
+                      externalTile(entry, indent: SessionTile.folderIndent),
+                  for (final s in items)
+                    if (pinned.contains(s.sessionId) == pinnedFirst) ...[
+                      nativeTile(s, inFolder: true),
+                      if (childrenByLead[s.sessionId] case final children?)
+                        for (final child in children)
+                          externalTile(child, indent: SessionTile.folderIndent + 22.0, isChild: true),
+                    ],
                 ],
               ],
             ),
@@ -526,7 +575,9 @@ class _ExternalConversationTile extends StatelessWidget {
     required this.entry,
     required this.indent,
     required this.isChild,
-    required this.dimmedForSelect,
+    required this.selecting,
+    required this.selected,
+    required this.selectable,
     required this.onTap,
     required this.onLongPress,
   });
@@ -534,7 +585,7 @@ class _ExternalConversationTile extends StatelessWidget {
   final _MixedAgentEntry entry;
   final double indent;
   final bool isChild;
-  final bool dimmedForSelect;
+  final bool selecting, selected, selectable;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -570,12 +621,21 @@ class _ExternalConversationTile extends StatelessWidget {
     final semanticsLabel = [
       agentDisplayName(entry.agent, l10n),
       entry.title,
+      if (entry.subtitle != null) entry.subtitle!,
       statusLabel,
       if (entry.unread) l10n.agentSidebarUnread,
     ].join(l10n.shellSemanticsSeparator);
 
+    final titleStyle = theme.textTheme.bodyLarge?.copyWith(
+      fontSize: isChild ? 14 : 15,
+      height: 1.35,
+      color: scheme.onSurface,
+      fontWeight: (selecting ? selected : entry.active) ? FontWeight.w600 : FontWeight.w400,
+    );
+    final titleWidget = Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: titleStyle);
+
     return Semantics(
-      selected: entry.active && !dimmedForSelect,
+      selected: (selecting ? selected : entry.active),
       button: onTap != null,
       enabled: onTap != null,
       label: semanticsLabel,
@@ -583,7 +643,7 @@ class _ExternalConversationTile extends StatelessWidget {
       onLongPress: onLongPress,
       excludeSemantics: true,
       child: AnimatedOpacity(
-        opacity: dimmedForSelect ? 0.45 : 1,
+        opacity: selecting && !selectable ? 0.45 : 1,
         duration: AppMotion.of(context, AppMotion.quick),
         child: Material(
           type: MaterialType.transparency,
@@ -593,7 +653,7 @@ class _ExternalConversationTile extends StatelessWidget {
             customBorder: shape,
             child: Ink(
               decoration: ShapeDecoration(
-                color: entry.active && !dimmedForSelect ? sessionSelectionColor(context) : Colors.transparent,
+                color: (selecting ? selected : entry.active) ? sessionSelectionColor(context) : Colors.transparent,
                 shape: shape,
               ),
               child: ConstrainedBox(
@@ -602,6 +662,8 @@ class _ExternalConversationTile extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(10 + indent, 6, 10, 6),
                   child: Row(
                     children: [
+                      if (selecting && selectable)
+                        SizedBox(height: 24, child: SessionCheckSlot(selecting: true, selected: selected)),
                       if (isChild) ...[
                         Icon(AppIcons.subagents, size: 13, color: colors.textTertiary),
                         const SizedBox(width: 6),
@@ -609,26 +671,35 @@ class _ExternalConversationTile extends StatelessWidget {
                       AgentProviderMark(agentId: entry.agent, size: isChild ? 18 : 20),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          entry.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            fontSize: isChild ? 14 : 15,
-                            height: 1.35,
-                            color: scheme.onSurface,
-                            fontWeight: entry.active && !dimmedForSelect ? FontWeight.w600 : FontWeight.w400,
-                          ),
-                        ),
+                        child: entry.subtitle == null
+                            ? titleWidget
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  titleWidget,
+                                  Text(
+                                    entry.subtitle!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontSize: isChild ? 11.5 : 12,
+                                      height: 1.25,
+                                      color: colors.textTertiary,
+                                    ),
+                                  ),
+                                ],
+                              ),
                       ),
+                      if (entry.conversation?.pinned == true && indent > 0) ...[
+                        const SizedBox(width: 8),
+                        Icon(AppIcons.pinActive, size: 14, color: colors.textTertiary),
+                      ],
                       if (entry.surface == 'cli') ...[
                         const SizedBox(width: 6),
                         AgentSurfaceBadge(surface: entry.surface),
                       ],
-                      if (marker != null) ...[
-                        const SizedBox(width: 8),
-                        marker,
-                      ],
+                      if (marker != null) ...[const SizedBox(width: 8), marker],
                     ],
                   ),
                 ),

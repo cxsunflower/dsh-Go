@@ -1,0 +1,13 @@
+{
+  "agentActivityTitle": "Activity",
+  "agentActivitySectionNeedsInput": "Needs input",
+  "agentActivitySectionUnread": "Unread",
+  "agentActivitySectionRunning": "Running",
+  "agentActivityEmptyTitle": "All caught up",
+  "agentActivityEmptyBody": "Conversations waiting for your input or with unread updates will appear here.",
+  "agentActivityOfflineTitle": "Host disconnected",
+  "agentActivityOfflineBody": "Connect to this host to view live activity and running conversations.",
+  "agentActivityLoadFailed": "Couldn’t load activity",
+  "agentActivityParentLead": "Lead: {title}",
+  "agentActivityCountSemantics": "{count, plural, =1{1 actionable conversation} other{{count} actionable conversations}}"
+}

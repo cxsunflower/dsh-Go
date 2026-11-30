@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../companion/companion_state.dart';
 import '../runtime/runtime_state.dart';
+import 'agent_conversations_state.dart' show agentWorkbenchProvider;
 import 'connection_state.dart';
 import 'hosts_state.dart';
 import '../runtime/local_paths.dart';
@@ -858,9 +859,16 @@ class SessionsController extends AsyncNotifier<List<SessionSummary>> {
   }
 
   Future<void> rename(String sessionId, String title) async {
+    final host = ref.read(activeHostProvider);
     final conn = ref.read(activeConnectionProvider).value;
     if (conn == null) return;
-    await conn.client.renameSession(sessionId, title);
+    final confirmed = await conn.client.renameSession(sessionId, title);
+    if (ref.mounted &&
+        ref.read(activeHostProvider) == host &&
+        identical(ref.read(activeConnectionProvider).value, conn) &&
+        ref.exists(agentWorkbenchProvider)) {
+      ref.read(agentWorkbenchProvider.notifier).onNativeSessionRenamed(sessionId, confirmed);
+    }
     await refresh();
   }
 }

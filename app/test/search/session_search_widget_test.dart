@@ -294,4 +294,30 @@ void main() {
     expect(find.byType(SearchResultTile), findsNWidgets(4));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('long-press on active and archived search results opens shared native actions without multi-select', (
+    tester,
+  ) async {
+    final backend = FakeContentSearch(results: {'登录': (items: loginHits, hasMore: false)});
+    await pumpPage(tester, backend);
+    await tester.enterText(find.byType(TextField), '登录');
+    await settleSearch(tester);
+
+    // Active hit long-press shows Archive & Rename, and never Multi-select.
+    await tester.longPress(tileOf('修复登录按钮重复提交'));
+    await tester.pumpAndSettle();
+    expect(find.text('重命名'), findsOneWidget);
+    expect(find.text('归档'), findsOneWidget);
+    expect(find.text('多选'), findsNothing);
+    Navigator.of(tester.element(find.text('重命名'))).pop();
+    await tester.pumpAndSettle();
+
+    // Archived hit long-press shows Restore conversation & Rename, never Archive or Multi-select.
+    await tester.longPress(tileOf('旧版登录接口迁移笔记'));
+    await tester.pumpAndSettle();
+    expect(find.text('重命名'), findsOneWidget);
+    expect(find.text('取消归档'), findsOneWidget);
+    expect(find.text('归档'), findsNothing);
+    expect(find.text('多选'), findsNothing);
+  });
 }

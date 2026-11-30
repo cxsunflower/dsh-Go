@@ -3200,11 +3200,11 @@ abstract class L10n {
   /// **'还没有对话记录，可发送消息或切换到 CLI 查看实时输出。'**
   String get agentConvNoMessagesYet;
 
-  /// No description provided for @agentConvRefreshTranscript.
+  /// No description provided for @agentConvReload.
   ///
   /// In zh, this message translates to:
-  /// **'刷新记录'**
-  String get agentConvRefreshTranscript;
+  /// **'重载对话'**
+  String get agentConvReload;
 
   /// No description provided for @agentConvOpenDrawer.
   ///
@@ -4519,6 +4519,30 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'工具'**
   String get agentSidebarPreviewRoleTool;
+
+  /// No description provided for @agentSidebarDeleteAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除对话'**
+  String get agentSidebarDeleteAction;
+
+  /// No description provided for @agentSidebarDeleteConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'永久删除「{title}」？'**
+  String agentSidebarDeleteConfirmTitle(String title);
+
+  /// No description provided for @agentSidebarDeleteConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'这将停止运行中的终端并永久移除此智能体对话记录，无法撤销。'**
+  String get agentSidebarDeleteConfirmBody;
+
+  /// No description provided for @agentSidebarDeleteFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能删除对话：{error}'**
+  String agentSidebarDeleteFailed(String error);
 
   /// No description provided for @androidShellTitle.
   ///
@@ -33966,6 +33990,162 @@ abstract class L10n {
   /// **'第 {index} 张'**
   String plugViewGalleryPicture(int index);
 
+  /// No description provided for @agentActivityTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'动态'**
+  String get agentActivityTitle;
+
+  /// No description provided for @agentActivitySectionNeedsInput.
+  ///
+  /// In zh, this message translates to:
+  /// **'待处理'**
+  String get agentActivitySectionNeedsInput;
+
+  /// No description provided for @agentActivitySectionUnread.
+  ///
+  /// In zh, this message translates to:
+  /// **'未读更新'**
+  String get agentActivitySectionUnread;
+
+  /// No description provided for @agentActivitySectionRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行中'**
+  String get agentActivitySectionRunning;
+
+  /// No description provided for @agentActivityEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无待处理动态'**
+  String get agentActivityEmptyTitle;
+
+  /// No description provided for @agentActivityEmptyBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要你确认、回答或有新回复的对话会显示在这里。'**
+  String get agentActivityEmptyBody;
+
+  /// No description provided for @agentActivityOfflineTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前未连接主机'**
+  String get agentActivityOfflineTitle;
+
+  /// No description provided for @agentActivityOfflineBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接主机后即可查看实时动态与运行中的对话。'**
+  String get agentActivityOfflineBody;
+
+  /// No description provided for @agentActivityLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能加载动态'**
+  String get agentActivityLoadFailed;
+
+  /// No description provided for @agentActivityParentLead.
+  ///
+  /// In zh, this message translates to:
+  /// **'上级：{title}'**
+  String agentActivityParentLead(String title);
+
+  /// No description provided for @agentActivityCountSemantics.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 项待处理动态'**
+  String agentActivityCountSemantics(int count);
+
+  /// No description provided for @projectViewUnassigned.
+  ///
+  /// In zh, this message translates to:
+  /// **'未归入工作区'**
+  String get projectViewUnassigned;
+
+  /// No description provided for @projectViewAllConversations.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部对话'**
+  String get projectViewAllConversations;
+
+  /// No description provided for @projectViewWorkspacesLoading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在读取这台主机的工作区…'**
+  String get projectViewWorkspacesLoading;
+
+  /// No description provided for @projectViewWorkspacesFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'读不到这台主机的工作区，对话暂不按项目分组。'**
+  String get projectViewWorkspacesFailed;
+
+  /// No description provided for @projectViewOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接主机后显示它的项目。'**
+  String get projectViewOffline;
+
+  /// No description provided for @projectViewEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这台主机上还没有对话'**
+  String get projectViewEmpty;
+
+  /// No description provided for @projectViewGroupEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这里还没有对话'**
+  String get projectViewGroupEmpty;
+
+  /// No description provided for @projectViewCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前'**
+  String get projectViewCurrent;
+
+  /// No description provided for @projectViewContainsCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'包含当前对话'**
+  String get projectViewContainsCurrent;
+
+  /// No description provided for @projectViewExpand.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开'**
+  String get projectViewExpand;
+
+  /// No description provided for @projectViewCollapse.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get projectViewCollapse;
+
+  /// No description provided for @projectViewChildTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'上方对话的子任务'**
+  String get projectViewChildTask;
+
+  /// No description provided for @projectViewLoadMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载更多智能体对话'**
+  String get projectViewLoadMore;
+
+  /// No description provided for @projectViewHistoryFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'读不到智能体对话，点按重试。'**
+  String get projectViewHistoryFailed;
+
+  /// No description provided for @projectViewUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time} 更新'**
+  String projectViewUpdated(String time);
+
   /// No description provided for @pullRequestRowTitle.
   ///
   /// In zh, this message translates to:
@@ -39606,6 +39786,12 @@ abstract class L10n {
   /// **'已归档'**
   String get shellArchived;
 
+  /// No description provided for @shellRestoreChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消归档'**
+  String get shellRestoreChat;
+
   /// No description provided for @shellRestoreBeforeOpening.
   ///
   /// In zh, this message translates to:
@@ -40631,6 +40817,24 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'在「{path}」里调整'**
   String shellQuickPanelHint(String path);
+
+  /// No description provided for @sidebarNavProjects.
+  ///
+  /// In zh, this message translates to:
+  /// **'项目'**
+  String get sidebarNavProjects;
+
+  /// No description provided for @sidebarNavActivity.
+  ///
+  /// In zh, this message translates to:
+  /// **'动态'**
+  String get sidebarNavActivity;
+
+  /// No description provided for @sidebarNavActivityWithCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'动态，{count} 项'**
+  String sidebarNavActivityWithCount(int count);
 
   /// No description provided for @speechReadAloud.
   ///

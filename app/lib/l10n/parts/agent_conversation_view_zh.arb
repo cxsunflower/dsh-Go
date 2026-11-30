@@ -40,7 +40,7 @@
   "agentConvHistoricNoResumeHint": "这是只读历史会话，当前无法恢复。",
   "agentConvHistoricCliHint": "当前历史会话尚未启动实时终端，点击下方恢复会话以连接 CLI。",
   "agentConvNoMessagesYet": "还没有对话记录，可发送消息或切换到 CLI 查看实时输出。",
-  "agentConvRefreshTranscript": "刷新记录",
+  "agentConvReload": "重载对话",
   "agentConvOpenDrawer": "打开列表",
   "agentConvErrorCliMissingTitle": "未找到 CLI 或不可用",
   "agentConvErrorLoginRequiredTitle": "需要登录认证",

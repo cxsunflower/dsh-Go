@@ -119,7 +119,7 @@ class SessionTile extends StatelessWidget {
             },
             child: Row(
               children: [
-                _CheckSlot(selecting: selecting, selected: selected),
+                SessionCheckSlot(selecting: selecting, selected: selected),
                 Expanded(
                   child: Text(
                     title,
@@ -170,8 +170,8 @@ class _UnreadDot extends StatelessWidget {
 /// The check that slides in before the title while selecting: a 20 ring,
 /// filled with ink and a tick once chosen (ink, not the brand colour — the
 /// drawer keeps one primary element).
-class _CheckSlot extends StatelessWidget {
-  const _CheckSlot({required this.selecting, required this.selected});
+class SessionCheckSlot extends StatelessWidget {
+  const SessionCheckSlot({super.key, required this.selecting, required this.selected});
 
   final bool selecting;
   final bool selected;

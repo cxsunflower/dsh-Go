@@ -22,7 +22,6 @@ import '../../state/engine_control.dart';
 import '../../state/hosts_state.dart';
 import '../../state/drawer_view_state.dart';
 import '../../state/session_attention_state.dart';
-import '../../state/session_deletion_state.dart';
 import '../../state/sessions_state.dart';
 import '../../state/read_list_identity.dart';
 import '../../state/workspaces_state.dart';
@@ -31,7 +30,6 @@ import '../bots/bots_page.dart' show BotsPage, UnreadBadge;
 import '../chat/media/media_format.dart' show chatTitleShown;
 import '../companion/companion_drawer_row.dart';
 import '../companion/companion_page.dart';
-import '../common/app_sheet.dart';
 import '../common/empty_view.dart';
 import '../common/pressable.dart';
 import '../common/smooth_size.dart';
@@ -44,25 +42,27 @@ import '../remote/host_switcher.dart' show showHostSheet;
 import '../remote/network_details_sheet.dart' show showRemoteNetworkDetails;
 import '../safe_mode/engine_failure_card.dart';
 import '../safe_mode/safe_mode_banner.dart';
-import '../share/share_entry.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import '../web/mode_home.dart';
-import '../workspace/text_prompt.dart';
 import '../workspace/workspace_switcher.dart';
 import '../workspace/workspaces_page.dart';
 import 'adaptive/adaptive_layout.dart' show WindowClass;
 import 'brand_mark.dart';
+import 'drawer/agent_activity_view.dart';
+import 'drawer/agent_drawer_selection.dart';
 import 'drawer/agent_history_view.dart';
+import 'drawer/agent_projects_view.dart';
 import 'drawer/agent_sidebar_widgets.dart';
 import 'drawer/drawer_actions.dart';
 import 'drawer/drawer_destination.dart';
-import 'drawer/archive_notice.dart';
+import 'drawer/native_conversation_actions.dart';
 import 'drawer/drawer_filter_bar.dart';
 import 'drawer/drawer_list.dart';
 import 'drawer/mixed_conversation_list.dart';
 import 'drawer/selection_bars.dart';
 import 'drawer/session_deletion.dart';
+import 'drawer/sidebar_navigation.dart';
 import 'session_search_page.dart';
 
 export '../../state/drawer_view_state.dart' show SessionDay, sessionDayOf;
@@ -133,10 +133,21 @@ class SessionsDrawer extends ConsumerWidget {
     final selecting =
         ref.watch(drawerSelectionProvider.select((s) => s != null)) && ref.watch(drawerScopeProvider)?.readOnly != true;
     final hasAgents = ref.watch(agentConversationCatalogProvider.select((a) => a.value != null));
-    final sidebarMode = hasAgents ? ref.watch(agentSidebarModeProvider) : AgentSidebarMode.open;
+    final nav = hasAgents ? ref.watch(sidebarNavigationProvider) : const SidebarNavigationState();
+    final showingActivity = hasAgents && !selecting && nav.showingActivity;
+    final showingProjects = hasAgents && !selecting && nav.showingProjects;
+    final showingConversations = !showingActivity && !showingProjects;
+    final sidebarMode = hasAgents && showingConversations ? ref.watch(agentSidebarModeProvider) : AgentSidebarMode.open;
     // The drawer stays mounted with the shell: it keeps the unread record
     // following what the person opens and leaves.
     ref.listen(drawerSeenProvider, (_, _) {});
+    // Keep Open/History selection scoped to verified host identity too.
+    ref.listen(readListIdentityProvider, (previous, next) {
+      if (previous != next) {
+        ref.read(drawerSelectionProvider.notifier).end();
+        ref.read(agentSidebarModeProvider.notifier).set(AgentSidebarMode.open);
+      }
+    });
     // Folders forget conversations the host no longer has.
     ref.listen(sessionsProvider, (_, next) {
       if (!next.hasValue || next.isLoading) return;
@@ -201,7 +212,7 @@ class SessionsDrawer extends ConsumerWidget {
       ),
       SessionSearchBar(
         onClose: onClose,
-        trailing: switcher ? null : _ViewOptionsKey(onClose: onClose, besideSearch: true),
+        trailing: showingConversations && !switcher ? _ViewOptionsKey(onClose: onClose, besideSearch: true) : null,
       ),
       // 伙伴小屋 has a fixed place here, whatever list or host is showing.
       CompanionDrawerRow(
@@ -215,7 +226,7 @@ class SessionsDrawer extends ConsumerWidget {
       // arrived) and the list's options, then the status filters. With no
       // switcher the options sit beside the search bar instead of alone on an
       // empty row.
-      if (switcher)
+      if (showingConversations && switcher)
         SmoothSize(
           duration: AppMotion.of(context, AppMotion.standard),
           curve: AppMotion.std,
@@ -227,8 +238,8 @@ class SessionsDrawer extends ConsumerWidget {
             ],
           ),
         ),
-      if (hasAgents && !selecting) const AgentSidebarModeBar(),
-      if (sidebarMode == AgentSidebarMode.open)
+      if (hasAgents && !selecting) const SidebarNavigationHeader(),
+      if (showingConversations && sidebarMode == AgentSidebarMode.open)
         SmoothSize(
           duration: AppMotion.of(context, AppMotion.standard),
           curve: AppMotion.std,
@@ -236,9 +247,18 @@ class SessionsDrawer extends ConsumerWidget {
           child: const DrawerFilterBar(),
         ),
     ];
-    final list = hasAgents && sidebarMode == AgentSidebarMode.history
-        ? AgentHistoryView(onClose: onClose, now: now)
-        : _EdgeFade(child: _SessionList(onClose: onClose, now: now, mixedAgents: hasAgents));
+    final Widget list;
+    if (showingActivity) {
+      list = AgentActivityView(onClose: onClose);
+    } else if (showingProjects) {
+      list = AgentProjectsView(onClose: onClose);
+    } else if (hasAgents && sidebarMode == AgentSidebarMode.history) {
+      list = AgentHistoryView(onClose: onClose, now: now);
+    } else {
+      list = _EdgeFade(
+        child: _SessionList(onClose: onClose, now: now, mixedAgents: hasAgents),
+      );
+    }
 
     const radius = BorderRadius.only(topRight: Radius.circular(AppShape.xl), bottomRight: Radius.circular(AppShape.xl));
     final content = Material(
@@ -505,28 +525,22 @@ class _SessionList extends ConsumerWidget {
     // Null while loading, or while a selected workspace's members haven't
     // arrived (rather than flash every conversation).
     final scope = ref.watch(drawerScopeProvider);
-    final mixedScopeReady =
-        mixedAgents &&
-        (workspace != null || ref.watch(workspacePrefsProvider.select((p) => p.loaded && p.selected == null)));
-    final hostRows = mixedScopeReady
-        ? ref.watch(agentConversationHistoryProvider(currentHostOpenHistoryQuery(workspace))).value?.conversations
-        : null;
-    final historyById = {for (final row in hostRows ?? const <AgentConversation>[]) row.id: row};
-    final tabs = mixedScopeReady
-        ? ref.watch(agentWorkbenchProvider.select((w) => w.tabs))
-        : const <AgentConversationTab>[];
-    bool inWorkspace(AgentConversationTab tab) {
-      // The host also knows which workspace owns a task running in a different cwd.
-      if (workspace == null || historyById.containsKey(tab.conversation?.id)) return true;
-      if (tab.workspaceId != null) return tab.workspaceId == workspace.workspaceId;
-      final cwd = tab.cwd ?? tab.conversation?.cwd;
-      return cwd != null && normalizeConversationDir(cwd) == normalizeConversationDir(workspace.path);
-    }
-
-    final localTabs = tabs.where(inWorkspace).toList(growable: false);
+    final inputs = mixedAgents ? ref.watch(drawerAgentInputsProvider) : null;
+    final historyById = inputs?.history ?? const <String, AgentConversation>{};
+    final localTabs = inputs?.tabs ?? const <AgentConversationTab>[];
+    final files = ref.watch(drawerViewProvider).folderOf;
+    final owner = ref.watch(verifiedHostPreferenceIdentityProvider);
     final hasMixedExternal =
         localTabs.any((t) => !isDshAgentId(t.agent) || t.dshSessionId == null) ||
-        historyById.values.any((c) => !isDshAgentId(c.agent) && isAgentConversationOpenStatus(c.status));
+        historyById.values.any(
+          (c) =>
+              !isDshAgentId(c.agent) &&
+              agentDrawerIncludesRow(
+                c,
+                filed: owner != null && files.containsKey(drawerAgentMemberKey(owner, c.id)),
+                hasLead: false,
+              ),
+        );
 
     if (scope == null) {
       if (hasMixedExternal) {
@@ -590,7 +604,7 @@ class _SessionList extends ConsumerWidget {
       if (ref.read(readListIdentityProvider) == identity &&
           current?.readOnly == false &&
           current!.sessions.any((row) => identical(row, s))) {
-        _showActions(context, ref, s);
+        showNativeConversationActions(context, ref, s, allowSelection: true);
       }
     }
 
@@ -614,138 +628,6 @@ class _SessionList extends ConsumerWidget {
       leading: leading,
       onOpen: openNative,
       onLongPress: longPressNative,
-    );
-  }
-
-  Future<void> _showActions(BuildContext context, WidgetRef ref, SessionSummary s) async {
-    // Consent belongs to the host/generation present before the action sheet.
-    final owner = captureSessionDeletionOwner(ref);
-    try {
-      await _showOwnedActions(context, ref, s, owner);
-    } finally {
-      owner?.close();
-    }
-  }
-
-  Future<void> _showOwnedActions(
-    BuildContext context,
-    WidgetRef ref,
-    SessionSummary s,
-    SessionDeletionOwner? deletionOwner,
-  ) async {
-    final title = sessionTitle(s);
-    final workspaces = ref.read(workspacesProvider);
-    final pinned = workspaces.pinnedSessionIds.contains(s.sessionId);
-    final inFolder = ref.read(drawerViewProvider).folderOf.containsKey(s.sessionId);
-    final action = await showAppSheet<String>(
-      context,
-      isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.8),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SheetHeader(title),
-                SheetGroup(
-                  children: [
-                    // Pinning lives in the host's workspace registry.
-                    if (workspaces.ready)
-                      ListTile(
-                        leading: Icon(pinned ? AppIcons.pinActive : AppIcons.pin),
-                        title: Text(pinned ? context.l10n.shellUnpin : context.l10n.commonPin),
-                        onTap: () => Navigator.pop(sheet, pinned ? 'unpin' : 'pin'),
-                      ),
-                    ListTile(
-                      leading: const Icon(AppIcons.rename),
-                      title: Text(context.l10n.commonRename),
-                      onTap: () => Navigator.pop(sheet, 'rename'),
-                    ),
-                    ListTile(
-                      leading: const Icon(AppIcons.moveToFolder),
-                      title: Text(inFolder ? context.l10n.shellMoveToOtherFolder : context.l10n.shellMoveToFolder),
-                      onTap: () => Navigator.pop(sheet, 'folder'),
-                    ),
-                    ListTile(
-                      leading: const Icon(AppIcons.share),
-                      title: Text(context.l10n.commonShare),
-                      onTap: () => Navigator.pop(sheet, 'share'),
-                    ),
-                    ListTile(
-                      leading: const Icon(AppIcons.multiSelect),
-                      title: Text(context.l10n.shellMultiSelect),
-                      onTap: () => Navigator.pop(sheet, 'select'),
-                    ),
-                    ListTile(
-                      leading: const Icon(AppIcons.archive),
-                      title: Text(context.l10n.shellArchive),
-                      subtitle: Text(context.l10n.shellArchiveStopsTurn),
-                      onTap: () => Navigator.pop(sheet, 'archive'),
-                    ),
-                    SessionDeleteTile(
-                      ids: [s.sessionId],
-                      owner: deletionOwner,
-                      onTap: () {
-                        if (deletionOwner?.isCurrent(ref) == true) Navigator.pop(sheet, 'delete');
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (!context.mounted || action == null) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    switch (action) {
-      case 'pin' || 'unpin':
-        try {
-          final notifier = ref.read(workspacesProvider.notifier);
-          await (action == 'pin' ? notifier.pinSession(s.sessionId) : notifier.unpinSession(s.sessionId));
-        } catch (_) {
-          messenger?.showSnackBar(
-            SnackBar(content: Text(action == 'pin' ? appL10n.shellPinFailed : appL10n.shellUnpinFailed)),
-          );
-        }
-      case 'share':
-        await shareConversation(context, s.sessionId);
-      case 'folder':
-        await moveToFolderFlow(context, ref, [s.sessionId]);
-      case 'select':
-        ref.read(drawerSelectionProvider.notifier).start(s.sessionId);
-      case 'rename':
-        final next = await _askTitle(context, s.title?.trim() ?? '');
-        if (next == null || next.isEmpty || next == s.title) return;
-        try {
-          await ref.read(sessionsProvider.notifier).rename(s.sessionId, next);
-        } catch (_) {
-          messenger?.showSnackBar(SnackBar(content: Text(appL10n.shellRenameFailed)));
-        }
-      case 'delete':
-        if (deletionOwner != null && deletionOwner.isCurrent(ref)) {
-          await deleteSessionsFlow(context, ref, [s.sessionId], owner: deletionOwner);
-        }
-      case 'archive':
-        unawaited(
-          scheduleArchiveNotice(context, ref, [
-            s.sessionId,
-          ], s.running ? appL10n.shellChatStoppedArchived(title) : appL10n.shellChatArchived(title)),
-        );
-    }
-  }
-
-  Future<String?> _askTitle(BuildContext context, String initial) {
-    return showTextPrompt(
-      context,
-      title: context.l10n.shellRenameChat,
-      initial: initial,
-      hint: context.l10n.shellChatTitle,
-      maxLength: 80,
     );
   }
 }

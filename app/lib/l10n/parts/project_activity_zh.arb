@@ -1,0 +1,27 @@
+{
+  "agentActivityTitle": "动态",
+  "agentActivitySectionNeedsInput": "待处理",
+  "agentActivitySectionUnread": "未读更新",
+  "agentActivitySectionRunning": "运行中",
+  "agentActivityEmptyTitle": "暂无待处理动态",
+  "agentActivityEmptyBody": "需要你确认、回答或有新回复的对话会显示在这里。",
+  "agentActivityOfflineTitle": "当前未连接主机",
+  "agentActivityOfflineBody": "连接主机后即可查看实时动态与运行中的对话。",
+  "agentActivityLoadFailed": "没能加载动态",
+  "agentActivityParentLead": "上级：{title}",
+  "@agentActivityParentLead": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "agentActivityCountSemantics": "{count} 项待处理动态",
+  "@agentActivityCountSemantics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}
