@@ -193,6 +193,7 @@
   "collabLeadReportTranscriptEmpty": "该任务暂无可展示的对话记录。",
   "collabLeadReportExpandSummary": "展开完整回报",
   "collabLeadReportCollapseSummary": "收起回报",
+  "collabLeadReportCopy": "复制回报",
   "collabHeaderTasksCount": "{count} 项协作任务",
   "@collabHeaderTasksCount": {
     "placeholders": {

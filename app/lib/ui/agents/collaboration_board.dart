@@ -28,6 +28,16 @@ import 'collaboration_member_page.dart';
 import 'collaboration_sheets.dart';
 import 'provider_theme.dart';
 
+/// A single non-empty DAG stage after optional card filtering, preserving its
+/// 1-based stage number from the complete task graph.
+@immutable
+class CollaborationDagStage {
+  const CollaborationDagStage({required this.stageNumber, required this.tasks});
+
+  final int stageNumber;
+  final List<CollaborationTask> tasks;
+}
+
 /// Computes topological execution stages for [tasks] from `blockedBy` and
 /// `sourceTaskId` edges so the DAG view shows clear dependency layers.
 /// Cycles or unknown dependency references fall back gracefully without looping.
@@ -68,6 +78,30 @@ List<List<CollaborationTask>> computeCollaborationDagStages(List<CollaborationTa
   }
   final sortedKeys = layers.keys.toList()..sort();
   return [for (final k in sortedKeys) List.unmodifiable(layers[k]!)];
+}
+
+/// Computes topological stages from the complete [allTasks] graph and then
+/// filters rendered cards to [visibleTasks], preserving original 1-based stage
+/// numbers and omitting empty stage groups.
+@visibleForTesting
+List<CollaborationDagStage> computeVisibleCollaborationDagStages(
+  List<CollaborationTask> allTasks,
+  List<CollaborationTask> visibleTasks,
+) {
+  if (allTasks.isEmpty || visibleTasks.isEmpty) return const [];
+  final fullStages = computeCollaborationDagStages(allTasks);
+  final visibleIds = {for (final task in visibleTasks) task.id};
+  return [
+    for (var i = 0; i < fullStages.length; i++)
+      if (fullStages[i].any((task) => visibleIds.contains(task.id)))
+        CollaborationDagStage(
+          stageNumber: i + 1,
+          tasks: List.unmodifiable([
+            for (final task in fullStages[i])
+              if (visibleIds.contains(task.id)) task,
+          ]),
+        ),
+  ];
 }
 
 enum _CollabViewMode { list, dag }
@@ -399,7 +433,8 @@ class _CollaborationBoardViewState extends ConsumerState<CollaborationBoardView>
           )
         else if (_viewMode == _CollabViewMode.dag)
           _CollaborationDagView(
-            tasks: visibleTasks,
+            allTasks: allTasks,
+            visibleTasks: visibleTasks,
             tasksById: tasksById,
             onOpen: (task) => _openTask(task, allTasks),
             onDetails: (task) => _openTaskDetails(task, allTasks),
@@ -512,105 +547,163 @@ class _CollaborationTaskRow extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 68),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(ListPageRow.horizontal, 12, 8, 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: ListPageRow.glyphSlot,
-                height: 24,
-                child: Center(child: _glyph(context, blocked)),
-              ),
-              const SizedBox(width: ListPageRow.gap),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      task.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontSize: 15,
-                        height: 1.35,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        StatusChip(tone: statusTone, label: statusLabel),
-                        CollaborationAgentBadge(agentId: task.agent),
-                        CollaborationModeBadge(agentId: task.agent, write: task.write),
-                        if (hasSource)
-                          _MetaTag(
-                            icon: AppIcons.fork,
-                            label: l10n.collabSourceWorktreeTag(sourceId),
-                          ),
-                      ],
-                    ),
-                    if (depsText != null) ...[
-                      const SizedBox(height: 6),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Icon(
-                              blocked ? AppIcons.taskBlocked : AppIcons.link,
-                              size: 13,
-                              color: blocked ? colors.warning : colors.textTertiary,
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            child: Text(
-                              depsText,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: blocked ? colors.warning : colors.textTertiary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (errorText != null && errorText.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        errorText,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
-                      ),
-                    ] else if (resultText != null && resultText.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        resultText,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
-                      ),
-                    ],
-                  ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              // Classic 3-column row reserves 44dp leading + 72dp trailing;
+              // stack metadata across the full card width once the middle slot
+              // gets tight (e.g. 274dp/320dp or 1.5x font scale).
+              final compact = constraints.maxWidth - 116 < 168 * textScale;
+
+              final titleWidget = Text(
+                task.title,
+                maxLines: compact ? 3 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontSize: 15,
+                  height: 1.35,
+                  fontWeight: FontWeight.w500,
                 ),
-              ),
-              IconButton(
+              );
+
+              final chipsWrap = Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: StatusChip(tone: statusTone, label: statusLabel),
+                  ),
+                  CollaborationAgentBadge(agentId: task.agent),
+                  CollaborationModeBadge(agentId: task.agent, write: task.write),
+                  if (hasSource)
+                    _MetaTag(
+                      icon: AppIcons.fork,
+                      label: l10n.collabSourceWorktreeTag(sourceId),
+                    ),
+                ],
+              );
+
+              final secondaryBody = <Widget>[
+                if (depsText != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          blocked ? AppIcons.taskBlocked : AppIcons.link,
+                          size: 13,
+                          color: blocked ? colors.warning : colors.textTertiary,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          depsText,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: blocked ? colors.warning : colors.textTertiary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (errorText != null && errorText.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    errorText,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
+                  ),
+                ] else if (resultText != null && resultText.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    resultText,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+                  ),
+                ],
+              ];
+
+              final detailsButton = IconButton(
                 key: CollaborationBoardView.taskActionKey(task.id),
                 onPressed: onDetails,
                 tooltip: l10n.collabTaskDetails,
                 constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                 icon: Icon(AppIcons.more, size: 20, color: theme.colorScheme.onSurfaceVariant),
-              ),
-              const Padding(
+              );
+
+              const chevron = Padding(
                 padding: EdgeInsets.only(top: 12, right: 4),
                 child: OverviewChevron(),
-              ),
-            ],
+              );
+
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: Center(child: _glyph(context, blocked)),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: titleWidget),
+                        detailsButton,
+                        chevron,
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [chipsWrap, ...secondaryBody],
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: ListPageRow.glyphSlot,
+                    height: 24,
+                    child: Center(child: _glyph(context, blocked)),
+                  ),
+                  const SizedBox(width: ListPageRow.gap),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        titleWidget,
+                        const SizedBox(height: 6),
+                        chipsWrap,
+                        ...secondaryBody,
+                      ],
+                    ),
+                  ),
+                  detailsButton,
+                  chevron,
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -620,13 +713,15 @@ class _CollaborationTaskRow extends StatelessWidget {
 
 class _CollaborationDagView extends StatelessWidget {
   const _CollaborationDagView({
-    required this.tasks,
+    required this.allTasks,
+    required this.visibleTasks,
     required this.tasksById,
     required this.onOpen,
     required this.onDetails,
   });
 
-  final List<CollaborationTask> tasks;
+  final List<CollaborationTask> allTasks;
+  final List<CollaborationTask> visibleTasks;
   final Map<String, CollaborationTask> tasksById;
   final ValueChanged<CollaborationTask> onOpen;
   final ValueChanged<CollaborationTask> onDetails;
@@ -637,27 +732,36 @@ class _CollaborationDagView extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = DshColors.of(context);
     final surfaces = DshSurfaces.of(context);
-    final stages = computeCollaborationDagStages(tasks);
+    final stages = computeVisibleCollaborationDagStages(allTasks, visibleTasks);
+    final hasAnyDependencies = allTasks.any(
+      (task) => task.blockedBy.isNotEmpty || (task.sourceTaskId?.isNotEmpty ?? false),
+    );
 
     return Column(
       key: CollaborationBoardView.dagContainerKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var stageIndex = 0; stageIndex < stages.length; stageIndex++) ...[
+        for (var i = 0; i < stages.length; i++) ...[
           Padding(
-            key: CollaborationBoardView.dagStageKey(stageIndex + 1),
+            key: CollaborationBoardView.dagStageKey(stages[i].stageNumber),
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
             child: Row(
               children: [
-                StatusChip(
-                  tone: StatusTone.idle,
-                  label: stageIndex == 0 && stages.length == 1
-                      ? l10n.collabDagRootStage
-                      : l10n.collabDagStageTitle(stageIndex + 1),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: StatusChip(
+                      tone: StatusTone.idle,
+                      label: !hasAnyDependencies && stages[i].stageNumber == 1
+                          ? l10n.collabDagRootStage
+                          : l10n.collabDagStageTitle(stages[i].stageNumber),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '${stages[stageIndex].length}',
+                  '${stages[i].tasks.length}',
                   style: AppType.tabular(theme.textTheme.labelMedium!.copyWith(color: colors.textTertiary)),
                 ),
               ],
@@ -668,7 +772,7 @@ class _CollaborationDagView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final task in stages[stageIndex])
+                for (final task in stages[i].tasks)
                   _DagTaskCard(
                     key: CollaborationBoardView.dagNodeKey(task.id),
                     task: task,
@@ -680,7 +784,7 @@ class _CollaborationDagView extends StatelessWidget {
               ],
             ),
           ),
-          if (stageIndex < stages.length - 1)
+          if (i < stages.length - 1)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Center(
@@ -723,7 +827,8 @@ class _DagTaskCard extends StatelessWidget {
     }.toList();
     final doneDeps = depIds.where((id) => tasksById[id]?.status == 'completed').length;
     final depNames = [
-      for (final id in depIds) tasksById[id]?.title ?? id,
+      for (final id in depIds)
+        if (tasksById[id]?.title.trim() case final title? when title.isNotEmpty) title else id,
     ];
     final errorText = task.error?.trim();
     final resultText = task.result?.trim();
@@ -748,85 +853,108 @@ class _DagTaskCard extends StatelessWidget {
           onTap: onOpen,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                final compact = constraints.maxWidth - 80 < 168 * textScale;
+
+                final titleWidget = Text(
+                  task.title,
+                  maxLines: compact ? 3 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                );
+
+                final chipsWrap = Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: AgentBrandMark(agentId: task.agent, size: 22),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: StatusChip(tone: statusTone, label: statusLabel),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            task.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              StatusChip(tone: statusTone, label: statusLabel),
-                              CollaborationAgentBadge(agentId: task.agent),
-                              CollaborationModeBadge(agentId: task.agent, write: task.write),
-                              if (depIds.isNotEmpty)
-                                _MetaTag(
-                                  icon: blocked ? AppIcons.taskBlocked : AppIcons.link,
-                                  label: blocked
-                                      ? l10n.collabDagDepsWaiting(doneDeps, depIds.length)
-                                      : l10n.collabDagDepsReady(doneDeps, depIds.length),
-                                ),
-                            ],
-                          ),
-                        ],
+                    CollaborationAgentBadge(agentId: task.agent),
+                    CollaborationModeBadge(agentId: task.agent, write: task.write),
+                    if (depIds.isNotEmpty)
+                      _MetaTag(
+                        icon: blocked ? AppIcons.taskBlocked : AppIcons.link,
+                        label: blocked
+                            ? l10n.collabDagDepsWaiting(doneDeps, depIds.length)
+                            : l10n.collabDagDepsReady(doneDeps, depIds.length),
                       ),
-                    ),
-                    IconButton(
-                      onPressed: onDetails,
-                      tooltip: l10n.collabTaskDetails,
-                      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-                      icon: Icon(AppIcons.more, size: 18, color: scheme.onSurfaceVariant),
-                    ),
                   ],
-                ),
-                if (depNames.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    '← ${depNames.join(l10n.botsNameSeparator)}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: blocked ? colors.warning : colors.textTertiary,
+                );
+
+                final detailsButton = IconButton(
+                  onPressed: onDetails,
+                  tooltip: l10n.collabTaskDetails,
+                  constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                  icon: Icon(AppIcons.more, size: 18, color: scheme.onSurfaceVariant),
+                );
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: AgentBrandMark(agentId: task.agent, size: 22),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: compact
+                              ? titleWidget
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    titleWidget,
+                                    const SizedBox(height: 6),
+                                    chipsWrap,
+                                  ],
+                                ),
+                        ),
+                        detailsButton,
+                      ],
                     ),
-                  ),
-                ],
-                if (errorText != null && errorText.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    errorText,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
-                  ),
-                ] else if (resultText != null && resultText.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    resultText,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
-                  ),
-                ],
-              ],
+                    if (compact) ...[
+                      const SizedBox(height: 8),
+                      Padding(padding: const EdgeInsets.only(right: 6), child: chipsWrap),
+                    ],
+                    if (depNames.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        '← ${depNames.join(l10n.botsNameSeparator)}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: blocked ? colors.warning : colors.textTertiary,
+                        ),
+                      ),
+                    ],
+                    if (errorText != null && errorText.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        errorText,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
+                      ),
+                    ] else if (resultText != null && resultText.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        resultText,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
         ),

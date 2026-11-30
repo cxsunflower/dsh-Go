@@ -6019,6 +6019,9 @@ class L10nZh extends L10n {
   String get collabLeadReportCollapseSummary => '收起回报';
 
   @override
+  String get collabLeadReportCopy => '复制回报';
+
+  @override
   String collabHeaderTasksCount(int count) {
     return '$count 项协作任务';
   }

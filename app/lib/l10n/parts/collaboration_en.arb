@@ -110,6 +110,7 @@
   "collabLeadReportTranscriptEmpty": "No transcript items recorded for this task yet.",
   "collabLeadReportExpandSummary": "Show full report",
   "collabLeadReportCollapseSummary": "Collapse report",
+  "collabLeadReportCopy": "Copy report",
   "collabHeaderTasksCount": "{count, plural, =1{1 collaboration task} other{{count} collaboration tasks}}",
   "collabOpenLeadChat": "Open Lead chat",
   "collabDetailTranscriptSection": "Agent transcript",

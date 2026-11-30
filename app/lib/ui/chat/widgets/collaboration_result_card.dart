@@ -6,6 +6,8 @@
 // `agent`, `status`, `summary`) — never reconstructs task or lead IDs from
 // content text.
 
+import 'dart:async' show unawaited;
+
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +25,7 @@ import '../../common/status_chip.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../secret_mask.dart';
+import 'message_actions.dart' show copyMessage;
 
 /// Structured host provenance read strictly from `UserChatItem.sourceRaw` /
 /// `PendingPrompt.sourceRaw` (`source.kind == 'dsh-go-collaboration'` or
@@ -112,6 +115,7 @@ class CollaborationResultCard extends ConsumerStatefulWidget {
   static Key openTaskKey(String taskId) => ValueKey<String>('lead-collab-open-task-$taskId');
   static Key openChildSessionKey(String childSessionId) => ValueKey<String>('lead-collab-open-child-$childSessionId');
   static const openBoardKey = ValueKey<String>('lead-collab-open-board');
+  static const copyReportKey = ValueKey<String>('lead-collab-copy-report');
 
   @override
   ConsumerState<CollaborationResultCard> createState() => _CollaborationResultCardState();
@@ -344,6 +348,18 @@ class _CollaborationResultCardState extends ConsumerState<CollaborationResultCar
             spacing: 6,
             runSpacing: 4,
             children: [
+              if (body.isNotEmpty)
+                TextButton.icon(
+                  key: CollaborationResultCard.copyReportKey,
+                  onPressed: () => unawaited(copyMessage(context, body)),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    minimumSize: const Size(0, 34),
+                  ),
+                  icon: const Icon(AppIcons.copy, size: 15),
+                  label: Text(l10n.collabLeadReportCopy, style: theme.textTheme.labelMedium),
+                ),
               if (taskId != null)
                 TextButton.icon(
                   key: CollaborationResultCard.toggleTranscriptKey(taskId),

@@ -11000,6 +11000,12 @@ abstract class L10n {
   /// **'收起回报'**
   String get collabLeadReportCollapseSummary;
 
+  /// No description provided for @collabLeadReportCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制回报'**
+  String get collabLeadReportCopy;
+
   /// No description provided for @collabHeaderTasksCount.
   ///
   /// In zh, this message translates to:

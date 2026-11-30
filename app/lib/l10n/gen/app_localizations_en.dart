@@ -6363,6 +6363,9 @@ class L10nEn extends L10n {
   String get collabLeadReportCollapseSummary => 'Collapse report';
 
   @override
+  String get collabLeadReportCopy => 'Copy report';
+
+  @override
   String collabHeaderTasksCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
