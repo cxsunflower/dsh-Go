@@ -186,6 +186,7 @@ void main() {
       home: SessionSearchPage(now: searchNow),
       brightness: b,
       overrides: [
+        localRuntimeProvider.overrideWith(() => FakeRuntime(const LocalRuntimeState(loaded: true, status: runningStatus))),
         sessionsProvider.overrideWith(() => SearchSessions(sampleSearchSessions(), sampleArchivedSessions())),
         sessionContentSearchProvider.overrideWithValue(
           FakeContentSearch(results: {'登录': (items: loginHits, hasMore: false)}),

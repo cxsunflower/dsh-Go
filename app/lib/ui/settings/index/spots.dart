@@ -73,6 +73,7 @@ enum SettingsPageId {
   phoneAlwaysAllow,
   phoneAndroidShell,
   phoneDnd,
+  phoneSkills,
   phoneUnlocks,
   systemActions,
   linuxEnvironment,
@@ -481,6 +482,13 @@ final _pages = <SettingsPageMeta>[
     condition: SpotCondition.phoneControlOn,
   ),
   SettingsPageMeta(
+    SettingsPageId.phoneSkills,
+    title: (l) => l.phoneSkillsTitle,
+    parent: SettingsPageId.phone,
+    keywords: (l) => l.searchKwPhoneSkills,
+    condition: SpotCondition.phoneControlOn,
+  ),
+  SettingsPageMeta(
     SettingsPageId.phoneUnlocks,
     title: (l) => l.phoneUnlockTitle,
     parent: SettingsPageId.phone,
@@ -809,6 +817,20 @@ abstract final class Spots {
     keywords: (l) => l.searchKwPhoneAutoCollapse,
     condition: SpotCondition.phoneControlOn,
   );
+  static final phoneEdgeGlow = SettingSpot(
+    'phone-edge-glow',
+    page: SettingsPageId.phone,
+    title: (l) => l.phoneEdgeGlow,
+    keywords: (l) => l.searchKwPhoneEdgeGlow,
+    condition: SpotCondition.phoneControlOn,
+  );
+  static final phoneSystemIsland = SettingSpot(
+    'phone-system-island',
+    page: SettingsPageId.phone,
+    title: (l) => l.phoneSystemIsland,
+    keywords: (l) => l.searchKwPhoneSystemIsland,
+    condition: SpotCondition.phoneControlOn,
+  );
   static final phoneReturn = SettingSpot(
     'phone-return',
     page: SettingsPageId.phone,
@@ -966,6 +988,35 @@ abstract final class Spots {
     page: SettingsPageId.interface,
     title: (l) => l.hubChatSuggestions,
     keywords: (l) => l.searchKwChatSuggestions,
+  );
+  static final feelHaptics = SettingSpot(
+    'feel-haptics',
+    page: SettingsPageId.interface,
+    title: (l) => l.feelHaptics,
+    keywords: (l) => l.searchKwFeelHaptics,
+  );
+  static final feelStreamHaptics = SettingSpot(
+    'feel-stream-haptics',
+    page: SettingsPageId.interface,
+    title: (l) => l.feelStreamHaptics,
+    keywords: (l) => l.searchKwFeelHaptics,
+  );
+  // HarmonyOS has no player for them yet (lib/feel/feel.dart).
+  static final feelSounds = SettingSpot(
+    'feel-sounds',
+    page: SettingsPageId.interface,
+    title: (l) => l.feelSounds,
+    keywords: (l) => l.searchKwFeelSounds,
+    androidOnly: true,
+    iosToo: true,
+  );
+  static final feelLaunchSound = SettingSpot(
+    'feel-launch-sound',
+    page: SettingsPageId.interface,
+    title: (l) => l.feelLaunchSound,
+    keywords: (l) => l.searchKwFeelLaunchSound,
+    androidOnly: true,
+    iosToo: true,
   );
   static final quickPanel = SettingSpot(
     'quick-panel',
@@ -1267,6 +1318,8 @@ final _rows = <SettingSpot>[
   Spots.phoneA11yRestore,
   Spots.phoneConfirm,
   Spots.phoneAutoCollapse,
+  Spots.phoneEdgeGlow,
+  Spots.phoneSystemIsland,
   Spots.phoneReturn,
   Spots.phoneBackgroundGuide,
   Spots.pluginsMarket,
@@ -1289,6 +1342,10 @@ final _rows = <SettingSpot>[
   Spots.uiMode,
   Spots.hardwareEnterSends,
   Spots.chatSuggestions,
+  Spots.feelHaptics,
+  Spots.feelStreamHaptics,
+  Spots.feelSounds,
+  Spots.feelLaunchSound,
   Spots.quickPanel,
   Spots.tableTint,
   Spots.webApp,

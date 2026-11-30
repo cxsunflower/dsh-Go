@@ -297,6 +297,7 @@ class _CollaborationTerminalViewState extends ConsumerState<CollaborationTermina
       key: _keyboard,
       focusNode: _focus,
       enabled: canType,
+      deferAfterAndroidInsetLoss: ref.watch(operatingSystemProvider) == 'android',
       onText: (text) => _onText(terminal, text),
       onBackspace: () => _onBackspace(terminal),
       onEnter: () => _onEnter(terminal),

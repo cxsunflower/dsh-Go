@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../clipboard/paste_reader.dart';
+import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../plugins/native/native_capabilities.dart';
 import '../../../plugins/native/native_effects.dart';
@@ -199,7 +200,7 @@ Future<void> runNativeAction(
   final owner = targetComposer?.draftOwner;
   bool current() => ref.context.mounted && (targetComposer == null || identical(targetComposer.draftOwner, owner));
   if (action.effects.isNotEmpty) {
-    HapticFeedback.selectionClick();
+    Feel.tick();
     final plugin = ref.read(nativeContributionsProvider).plugin(action.package);
     if (plugin == null) return;
     final issues = <NativeIssue>[];
@@ -261,7 +262,7 @@ Future<bool> runNativeTap(
   if (!context.mounted || !ref.context.mounted) return false;
   final clock = ref.read(nativeClockProvider);
   var tappedAt = gestureAt ?? clock();
-  if (userGesture && nativeTapIsFresh(tappedAt, clock())) HapticFeedback.selectionClick();
+  if (userGesture && nativeTapIsFresh(tappedAt, clock())) Feel.tick();
   final l10n = context.l10n;
   final plugin = ref.read(nativeContributionsProvider).plugin(package);
   final client = ref.read(nativeBridgeProvider);
@@ -755,7 +756,7 @@ Future<void> _runEffect(
 
 /// Runs a ui.json control's [action] (`send`, `open`, `command`, `link`).
 Future<void> runUiAction(BuildContext context, WidgetRef ref, UiAction action) async {
-  HapticFeedback.selectionClick();
+  Feel.tick();
   final composer = NativeComposerScope.maybeOf(context);
   final sessionId = composer?.sessionId ?? ref.read(currentSessionProvider);
   switch (action) {
