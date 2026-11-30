@@ -19,7 +19,9 @@ import '../../state/new_chat_modes.dart' show hiddenNewChatPresets;
 import '../../state/read_list_identity.dart' show ReadListIdentity, verifiedHostPreferenceIdentityProvider;
 import '../../state/star_prompt.dart' show starLinkOpenerProvider;
 import '../../state/workspaces_state.dart' show workspacePrefsProvider;
+import '../common/app_dialog.dart';
 import '../common/app_sheet.dart';
+import '../common/brief_notice.dart';
 import '../common/list_page_row.dart';
 import '../common/sheet_title_bar.dart';
 import '../common/status_chip.dart';
@@ -67,10 +69,15 @@ const _knownCliSetup = <String, AgentCliSetupInfo>{
     binary: 'agy',
     docsUrl: 'https://antigravity.google/docs/overview?tab=cli',
   ),
+  'gemini': AgentCliSetupInfo(
+    id: 'gemini',
+    binary: 'gemini',
+    docsUrl: 'https://github.com/google-gemini/gemini-cli/blob/main/docs/get-started/installation.mdx',
+  ),
+  'opencode': AgentCliSetupInfo(id: 'opencode', binary: 'opencode', docsUrl: 'https://opencode.ai/docs/'),
 };
 
-/// Returns official CLI metadata for [agentId] when it is one of the known
-/// discoverable external CLIs (`claude`, `codex`, `antigravity`).
+/// Returns official CLI metadata for a known external vendor.
 AgentCliSetupInfo? cliSetupInfoFor(String agentId) {
   final canonical = CollaborationAgent.tryParse(agentId)?.id ?? agentId.trim().toLowerCase();
   return _knownCliSetup[canonical];
@@ -113,8 +120,13 @@ AgentConversationAgent? resolveLaunchableCatalogAgent(
 List<String> missingVendorCliIds(AsyncValue<List<AgentConversationAgent>?> catalogAsync) {
   if (catalogAsync.isLoading || catalogAsync.hasError) return const <String>[];
   final catalog = catalogAsync.value;
+  final ids = {
+    ...knownDiscoverableCliIds,
+    for (final agent in catalog ?? const <AgentConversationAgent>[])
+      if (agent.cliManagement != null) agent.id,
+  };
   return [
-    for (final id in knownDiscoverableCliIds)
+    for (final id in ids)
       if (resolveHostCatalogAgent(catalog, id) == null) id,
   ];
 }
@@ -314,6 +326,64 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
   late final HostRef _ownerHost;
   late final ReadListIdentity? _ownerIdentity;
   bool _hostRetired = false;
+  AgentCliAction? _runningAction;
+
+  Future<void> _manageCli(AgentCliAction action, String agentLabel, String hostName) async {
+    final run = ref.read(agentCliManagementProvider);
+    if (run == null || !_sameOwnerIdentityRead() || _runningAction != null) return;
+    final l10n = context.l10n;
+    if (action == AgentCliAction.uninstall) {
+      final confirmed = await showAppDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(l10n.agentCliUninstall),
+          content: Text(l10n.agentCliUninstallBody(agentLabel, hostName)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(l10n.commonCancel)),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: DshColors.of(dialog).danger,
+                foregroundColor: DshColors.of(dialog).onDanger,
+              ),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(l10n.agentCliUninstall),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    if (!_sameOwnerIdentityRead() || ref.read(agentCliManagementProvider) != run || _runningAction != null) return;
+    final catalog = ref.read(agentConversationCatalogProvider);
+    final agent = catalog.isLoading || catalog.hasError
+        ? null
+        : catalog.value?.where((row) => row.id == widget.agentId).firstOrNull;
+    if (agent?.cliManagement?.actions.contains(action) != true) return;
+    setState(() => _runningAction = action);
+    String notice;
+    try {
+      await run(widget.agentId, action);
+      notice = switch (action) {
+        AgentCliAction.install => l10n.agentCliInstalled(agentLabel),
+        AgentCliAction.update => l10n.agentCliUpdated(agentLabel),
+        AgentCliAction.uninstall => l10n.agentCliUninstalled(agentLabel),
+      };
+    } on DshRemoteException catch (error) {
+      notice = switch (error.code) {
+        'agent-cli-busy' => l10n.agentCliBusy,
+        'agent-cli-action-unavailable' => l10n.agentCliUnavailable,
+        _ => l10n.agentCliFailed,
+      };
+    } catch (_) {
+      notice = l10n.agentCliFailed;
+    }
+    if (!mounted) return;
+    setState(() => _runningAction = null);
+    if (!_sameOwnerIdentityRead() || ref.read(agentCliManagementProvider) != run) return;
+    ref.invalidate(agentUiPreferencesProvider);
+    showBriefNotice(context, notice);
+  }
+
 
   @override
   void initState() {
@@ -363,6 +433,10 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
 
     final catalogAsync = ref.watch(agentConversationCatalogProvider);
     final catalog = catalogAsync.isLoading || catalogAsync.hasError ? null : catalogAsync.value;
+    final cliManagement = sameOwnerIdentity
+        ? catalog?.where((agent) => agent.id == widget.agentId).firstOrNull?.cliManagement
+        : null;
+    final canManageCli = sameOwnerIdentity && ref.watch(agentCliManagementProvider) != null;
     final uiPrefs = ref.watch(agentUiPreferencesProvider);
     final installed = sameOwnerHost ? resolveHostCatalogAgent(catalog, widget.agentId) : null;
     final isEnabled = installed != null && uiPrefs.isEnabled(installed.id, agent: installed);
@@ -404,7 +478,7 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
     final canLaunchBase = detected != null && widget.profile == null;
 
     void launchDetected() {
-      if (!_sameOwnerHostRead()) return;
+      if (!_sameOwnerHostRead() || _runningAction != null) return;
       HapticFeedback.selectionClick();
       final explicitWorkspace = _explicitWorkspace;
       final scopedDraft = _scopedInitialDraft;
@@ -551,7 +625,7 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
                           const SizedBox(height: 12),
                           FilledButton(
                             key: AgentCliSetupSheet.launchNowButtonKey,
-                            onPressed: launchDetected,
+                            onPressed: _runningAction == null ? launchDetected : null,
                             style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 44)),
                             child: Text(currentProfile?.name ?? agentLabel),
                           ),
@@ -575,6 +649,41 @@ class _AgentCliSetupSheetState extends ConsumerState<AgentCliSetupSheet> {
                   ),
                   SheetGroup(
                     children: [
+                      if (sameOwnerIdentity && _runningAction != null)
+                        ListPageRow(
+                          leading: const SizedBox.square(
+                            dimension: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          title: l10n.agentCliWorking,
+                          chevron: false,
+                        ),
+                      for (final action in cliManagement?.actions ?? const <AgentCliAction>{})
+                        ListPageRow(
+                          key: ValueKey('agent-cli-${action.name}'),
+                          icon: switch (action) {
+                            AgentCliAction.install => AppIcons.download,
+                            AgentCliAction.update => AppIcons.refresh,
+                            AgentCliAction.uninstall => AppIcons.delete,
+                          },
+                          title: switch (action) {
+                            AgentCliAction.install => l10n.agentCliInstall,
+                            AgentCliAction.update => l10n.agentCliUpdate,
+                            AgentCliAction.uninstall => l10n.agentCliUninstall,
+                          },
+                          subtitle: action == AgentCliAction.update ? cliManagement?.version : null,
+                          chevron: false,
+                          onTap: canManageCli && _runningAction == null
+                              ? () => unawaited(_manageCli(action, agentLabel, hostName))
+                              : null,
+                        ),
+                      if (installed != null && cliManagement?.managed == false)
+                        ListPageRow(
+                          icon: AppIcons.info,
+                          title: l10n.agentCliExternal,
+                          subtitle: l10n.agentCliExternalBody,
+                          chevron: false,
+                        ),
                       ListPageRow(
                         key: AgentCliSetupSheet.recheckButtonKey,
                         icon: AppIcons.refresh,

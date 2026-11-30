@@ -1018,6 +1018,7 @@ def overlay_entries(runtime_info, with_python=False, with_pnpm=False, with_bridg
     f("etc/profile.d/dsh-app.sh",
       "# dsh-app guest defaults (login shells). The launcher passes the same values via env -i.\n"
       "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n"
+      "if [ \"${DSH_APP_SAFE_MODE:-}\" != 1 ]; then export PATH=\"$PATH:${DSH_HOME:-/root/.dsh}/profiles/web/dsh-go-agent-clis/bin\"; fi\n"
       "export HOME=\"${HOME:-/root}\"\n"
       "export LANG=\"${LANG:-C.UTF-8}\"\n"
       "export TERM=\"${TERM:-xterm-256color}\"\n"

@@ -2242,6 +2242,56 @@ class L10nZh extends L10n {
   String get agentSettingsPermissionAcceptEdits => '自动接受编辑';
 
   @override
+  String get agentCliManage => '管理 CLI';
+
+  @override
+  String get agentCliInstall => '安装 CLI';
+
+  @override
+  String get agentCliUpdate => '更新 CLI';
+
+  @override
+  String get agentCliUninstall => '卸载 CLI';
+
+  @override
+  String agentCliUninstallBody(String agent, String host) {
+    return '从「$host」移除由 dsh-Go 安装的 $agent 吗？登录状态和对话历史会保留。';
+  }
+
+  @override
+  String get agentCliWorking => '正在当前主机上处理…';
+
+  @override
+  String agentCliInstalled(String agent) {
+    return '已安装 $agent。';
+  }
+
+  @override
+  String agentCliUpdated(String agent) {
+    return '已更新 $agent。';
+  }
+
+  @override
+  String agentCliUninstalled(String agent) {
+    return '已卸载由 dsh-Go 安装的 $agent。';
+  }
+
+  @override
+  String get agentCliExternal => '由其他工具安装';
+
+  @override
+  String get agentCliExternalBody => '请在这台主机上用原来的安装器或软件包管理器更新或卸载。';
+
+  @override
+  String get agentCliBusy => '此 CLI 正在使用或已有操作在进行。关闭正在运行的终端，或等待操作完成后重试。';
+
+  @override
+  String get agentCliUnavailable => '此操作已不可用，请重新检测当前主机。';
+
+  @override
+  String get agentCliFailed => 'CLI 操作未完成。请重新检测安装状态后再试。';
+
+  @override
   String get agentSidebarTabOpen => '进行中';
 
   @override

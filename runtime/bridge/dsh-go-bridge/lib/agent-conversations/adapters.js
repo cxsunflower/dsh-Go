@@ -24,7 +24,7 @@ function grantFor(ctx, { lead, id, agent, cwd }) {
     file: join(dir, 'dsh-go-agent-conversations', 'identities', key) };
 }
 
-export function createAgentAdapters(ctx) {
+export function createAgentAdapters(ctx, cliManager) {
   return {
     terminalId: launch => grantFor(ctx, launch).terminalId,
     async catalog() {
@@ -34,9 +34,10 @@ export function createAgentAdapters(ctx) {
       const { platform } = await subprocess.terminalEnvironment(signal);
       const profiles = await agentProfiles({ includeCliOnly: true });
       return Promise.all(Object.entries(profiles).map(async ([id, profile]) => {
-        const installed = !!await vendorExecutable(subprocess, platform, id, signal);
-        return { id, installed, models: profile.models, model: profile.model, ...vendorMetadata(id),
-          theme: installed && vendors[id].chat ? await agentTheme(id, profile.home, { ...process.env, ...profile.env }) : undefined };
+        const status = cliManager ? await cliManager.catalog(subprocess, platform, id, signal)
+          : { installed: !!await vendorExecutable(subprocess, platform, id, signal) };
+        return { id, ...status, models: profile.models, model: profile.model, ...vendorMetadata(id),
+          theme: status.installed && vendors[id].chat ? await agentTheme(id, profile.home, { ...process.env, ...profile.env }) : undefined };
       }));
     },
     async profileIdentity(agent) {
@@ -76,11 +77,9 @@ export function createAgentAdapters(ctx) {
         if (model !== undefined && !profile.models.includes(model)) throw invalid('Unknown model for this agent');
       }
       const signal = new AbortController().signal;
-      let spec;
+      let platform, spec;
       try {
-        const { platform } = await sub.terminalEnvironment(signal);
-        const program = await vendorExecutable(sub, platform, agent, signal);
-        if (!program) throw unavailable();
+        ({ platform } = await sub.terminalEnvironment(signal));
         // An imported session keeps its own native model selection on resume.
         const args = [...modeArgs, ...(model && !nativeId ? ['--model', model] : [])];
         const env = { ...profile.env };
@@ -103,15 +102,23 @@ export function createAgentAdapters(ctx) {
         }
         if (prompt !== undefined) args.push(...(vendor.prompt ? [`${vendor.prompt}=${prompt}`]
           : [agent === 'antigravity' ? '--prompt-interactive' : '--', prompt]));
-        spec = { name: program.name, argv: [...program.argv, ...args], cwd, env };
+        spec = { args, cwd, env };
       } catch (error) {
         if (error instanceof BoardError) throw error;
         throw unavailable();
       }
-      try { await terminal.dshGoCreateTaskTerminal(lead, grant.terminalId, spec, signal); }
-      catch {
-        throw new BoardError(503, 'terminal-start-failed', 'The host could not start the selected CLI');
-      }
+      const start = async program => {
+        if (!program) throw unavailable();
+        try {
+          await terminal.dshGoCreateTaskTerminal(lead, grant.terminalId, {
+            name: program.name, argv: [...program.argv, ...spec.args], cwd: spec.cwd, env: spec.env,
+          }, signal);
+        } catch {
+          throw new BoardError(503, 'terminal-start-failed', 'The host could not start the selected CLI');
+        }
+      };
+      if (cliManager) await cliManager.withProgram(sub, platform, agent, signal, terminal, lead.id, grant.terminalId, start);
+      else await start(await vendorExecutable(sub, platform, agent, signal));
       const known = nativeId ?? (agent === 'claude' ? grant.uuid : undefined);
       return { terminalId: grant.terminalId, ...(known && { nativeId: known }) };
     },

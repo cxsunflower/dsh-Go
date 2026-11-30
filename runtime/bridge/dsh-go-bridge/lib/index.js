@@ -28,9 +28,11 @@ import { injectPromiseWithResolvers } from "./web-promise.js";
 import { createSessionDeletion, sessionDeletionUnavailable } from "./session-deletion.js";
 import { createSpeechRoutes } from "./speech.js";
 import { createAgentAdapters } from "./agent-conversations/adapters.js";
+import { createAgentCliManager } from "./agent-conversations/cli-manager.js";
 import { createAgentConversations } from "./agent-conversations/service.js";
 import { createAgentConversationRoutes } from "./agent-conversations/routes.js";
 import { createCollaborationBoard } from "./collaboration/board.js";
+import { createCollaborationExecution } from "./collaboration/execution.js";
 import { createCollaborationRoutes, registerCollaborationTools } from "./collaboration/routes.js";
 import { createUsage } from "./usage.js";
 import { createCompanionRoutes } from "./companion/routes.js";
@@ -288,9 +290,11 @@ export function apply(ctx, config) {
   const native = new NativeCore(ctx, effectiveLimits(options.native), VERSION);
   ctx.effect(() => () => native.dispose(), "dsh-go-bridge: native core");
   ctx.provide("dshGo", native.service);
-  const collaboration = createCollaborationBoard(ctx, undefined, id => conversations.vendorEnabled(id));
+  const cliManager = createAgentCliManager(ctx);
+  ctx.inject(["profileContext"], () => cliManager.restoreCommands());
+  const collaboration = createCollaborationBoard(ctx, createCollaborationExecution(ctx, cliManager), id => conversations.vendorEnabled(id));
   ctx.effect(() => () => collaboration.dispose(), "dsh-go-bridge: collaboration board");
-  const conversations = createAgentConversations(ctx, createAgentAdapters(ctx), collaboration);
+  const conversations = createAgentConversations(ctx, createAgentAdapters(ctx, cliManager), collaboration);
   ctx.effect(() => () => conversations.dispose(), "dsh-go-bridge: agent conversations");
   ctx.inject(["tools"], toolCtx => registerCollaborationTools(toolCtx, collaboration));
   let companionRecall;
@@ -412,7 +416,7 @@ export function apply(ctx, config) {
 
     const nativeRoutes = createNativeRoutes(native, { beginUsage: usage.beginPlugin });
     const collaborationRoutes = createCollaborationRoutes(collaboration, { readBody, send });
-    const conversationRoutes = createAgentConversationRoutes(conversations, { readBody, send });
+    const conversationRoutes = createAgentConversationRoutes(conversations, { readBody, send, cliManager });
     pluginConfig = createPluginConfig(webCtx, { readBody, send });
     const sessionDeletion = createSessionDeletion(webCtx, { readBody, send });
     const speechRoutes = createSpeechRoutes(webCtx, { send, fetch: options.speech?.fetch, apiKeyEnv: options.speech?.apiKeyEnv });

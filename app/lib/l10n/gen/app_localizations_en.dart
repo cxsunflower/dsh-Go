@@ -2331,6 +2331,58 @@ class L10nEn extends L10n {
   String get agentSettingsPermissionAcceptEdits => 'Accept edits';
 
   @override
+  String get agentCliManage => 'Manage CLI';
+
+  @override
+  String get agentCliInstall => 'Install CLI';
+
+  @override
+  String get agentCliUpdate => 'Update CLI';
+
+  @override
+  String get agentCliUninstall => 'Uninstall CLI';
+
+  @override
+  String agentCliUninstallBody(String agent, String host) {
+    return 'Remove the copy of $agent installed by dsh-Go on $host? Your sign-in and conversation history will be kept.';
+  }
+
+  @override
+  String get agentCliWorking => 'Working on this host…';
+
+  @override
+  String agentCliInstalled(String agent) {
+    return 'Installed $agent.';
+  }
+
+  @override
+  String agentCliUpdated(String agent) {
+    return 'Updated $agent.';
+  }
+
+  @override
+  String agentCliUninstalled(String agent) {
+    return 'Uninstalled the managed copy of $agent.';
+  }
+
+  @override
+  String get agentCliExternal => 'Installed outside dsh-Go';
+
+  @override
+  String get agentCliExternalBody =>
+      'Use the original installer or package manager to update or uninstall it on this host.';
+
+  @override
+  String get agentCliBusy =>
+      'This CLI is in use or already being changed. Close its running terminal or wait for the current operation, then try again.';
+
+  @override
+  String get agentCliUnavailable => 'This action is no longer available. Recheck this host.';
+
+  @override
+  String get agentCliFailed => 'The CLI operation didn’t complete. Recheck the installation before trying again.';
+
+  @override
   String get agentSidebarTabOpen => 'Open';
 
   @override

@@ -140,12 +140,32 @@ class AgentConversationBackend {
   Future<List<CollaborationItem>> transcript(String id) => _client.agentConversationTranscript(id);
 }
 
-final agentConversationBackendProvider = Provider<AgentConversationBackend?>((ref) {
+final _agentConversationClientProvider = Provider<DshClient?>((ref) {
   final host = ref.watch(activeHostProvider);
+  return ref.watch(activeConnectionProvider.select((value) => readListConnection(value, host)?.client));
+});
+
+final agentConversationBackendProvider = Provider<AgentConversationBackend?>((ref) {
   ref.watch(readListIdentityProvider);
   ref.watch(readListCredentialEpochProvider);
-  final client = ref.watch(activeConnectionProvider.select((value) => readListConnection(value, host)?.client));
+  final client = ref.watch(_agentConversationClientProvider);
   return client == null ? null : AgentConversationBackend(client);
+});
+
+final agentCliManagementProvider = Provider<Future<void> Function(String, AgentCliAction)?>((ref) {
+  ref.watch(verifiedHostPreferenceIdentityProvider);
+  ref.watch(readListCredentialEpochProvider);
+  final client = ref.watch(_agentConversationClientProvider);
+  if (client == null) return null;
+  return (agent, action) async {
+    try {
+      await client.manageAgentCli(agent, action);
+    } finally {
+      if (ref.mounted) {
+        ref.invalidate(agentConversationCatalogProvider);
+      }
+    }
+  };
 });
 
 const _offline = DshRemoteException('unavailable', 'Not connected to host');

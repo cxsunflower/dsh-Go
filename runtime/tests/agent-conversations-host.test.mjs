@@ -343,6 +343,10 @@ test('HTTP entry guards every conversation route and advertises support only on 
     assert.equal((await fetch(url)).status, 401);
   }
   assert.equal((await fetch(path, { method: 'POST', headers: { ...auth, origin: 'https://untrusted.invalid' } })).status, 403);
+  const cliRequest = { method: 'POST', body: JSON.stringify({ agent: 'codex', action: 'install' }) };
+  assert.equal((await fetch(path + '/cli', cliRequest)).status, 401);
+  assert.equal((await fetch(path + '/cli', { ...cliRequest, headers: { ...auth, origin: 'https://untrusted.invalid' } })).status, 403);
+  assert.equal((await (await fetch(path + '/cli', { ...cliRequest, headers: auth })).json()).error.code, 'agent-cli-action-unavailable');
   assert.equal(f.creates.length, 0);
   const get = url => fetch(url, { headers: auth });
   assert.ok((await (await get(base + 'capabilities')).json()).capabilities.includes('agent-conversations'));

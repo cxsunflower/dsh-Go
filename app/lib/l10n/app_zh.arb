@@ -1484,6 +1484,51 @@
   "agentSettingsSaveFailed": "没能保存智能体设置，已恢复之前的设置。",
   "agentSettingsPermissionPlan": "规划模式",
   "agentSettingsPermissionAcceptEdits": "自动接受编辑",
+  "agentCliManage": "管理 CLI",
+  "agentCliInstall": "安装 CLI",
+  "agentCliUpdate": "更新 CLI",
+  "agentCliUninstall": "卸载 CLI",
+  "agentCliUninstallBody": "从「{host}」移除由 dsh-Go 安装的 {agent} 吗？登录状态和对话历史会保留。",
+  "@agentCliUninstallBody": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "agentCliWorking": "正在当前主机上处理…",
+  "agentCliInstalled": "已安装 {agent}。",
+  "@agentCliInstalled": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentCliUpdated": "已更新 {agent}。",
+  "@agentCliUpdated": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentCliUninstalled": "已卸载由 dsh-Go 安装的 {agent}。",
+  "@agentCliUninstalled": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentCliExternal": "由其他工具安装",
+  "agentCliExternalBody": "请在这台主机上用原来的安装器或软件包管理器更新或卸载。",
+  "agentCliBusy": "此 CLI 正在使用或已有操作在进行。关闭正在运行的终端，或等待操作完成后重试。",
+  "agentCliUnavailable": "此操作已不可用，请重新检测当前主机。",
+  "agentCliFailed": "CLI 操作未完成。请重新检测安装状态后再试。",
   "agentSidebarTabOpen": "进行中",
   "agentSidebarTabHistory": "历史",
   "agentSidebarOpenSection": "智能体对话",

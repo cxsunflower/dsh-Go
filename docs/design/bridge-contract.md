@@ -32,7 +32,7 @@
 | `companion-prompt-context` | `/companion/prompt-context` |
 | `companion-recall` | `/companion/recall` 及 bind/revoke/bindings |
 | `companion-signals` | `/companion/signals`、`/companion/signals/stream` |
-| `agent-conversations` | `GET /agent-conversations/catalog`、`GET/POST /agent-conversations`、`GET /agent-conversations/transcript`、`GET/POST /agent-conversations/settings` |
+| `agent-conversations` | `GET /agent-conversations/catalog`、`GET/POST /agent-conversations`、`GET /agent-conversations/transcript`、`GET/POST /agent-conversations/settings`、`POST /agent-conversations/cli` |
 
 ### Agent 对话
 
@@ -42,8 +42,9 @@
 
 | 请求 | 参数与结果 |
 |---|---|
-| `GET /agent-conversations/catalog` | `agents` 每项含 `id, models, chat, cli`，可选 `model, theme, installed, enabled, binary, permissionModes, commandPreviews`。DSH 使用普通聊天会话。 |
+| `GET /agent-conversations/catalog` | `agents` 每项含 `id, models, chat, cli`，可选 `model, theme, installed, enabled, binary, permissionModes, commandPreviews, cliManagement`。`cliManagement` 含 `managed, actions` 和可选 `version`。DSH 使用普通聊天会话。 |
 | `GET/POST /agent-conversations/settings` | 读取或保存当前主机配置下的厂商偏好。POST 发送 `{defaultAgentId, defaultSurface, vendors}`，厂商条目含 `enabled, surface, permissionMode`。两种请求都返回 `{version: 1, settings}`。 |
+| `POST /agent-conversations/cli` | JSON `{agent, action}`，操作为 `install`、`update` 或 `uninstall`。安装来源由主机固定。仅管理当前 DSH 主机配置目录里的应用安装副本。成功返回 `{version: 1, agent, installed, cliManagement}`。CLI 有运行中的受管终端或正在变更时返回 `agent-cli-busy`，主机或当前安装来源不支持该操作时返回 `agent-cli-action-unavailable`。 |
 | `GET /agent-conversations` | 默认 `scope=workspace`，按 `cwd` 精确匹配。省略目录时使用主机进程目录。`scope=all` 读取全部工作区。可传 `agent, query, cursor`，返回 `conversations, nextCursor`。保持筛选条件，原样传回游标；末页游标为 null。 |
 | `POST /agent-conversations` | JSON 创建请求含 `op=create, requestId, agent`，可传 `cwd, workspaceId, model, surface, prompt, permissionMode`，省略权限模式时使用厂商偏好。恢复请求含 `op=resume, requestId, id`，可传 `surface`，沿用已绑定对话的权限模式。默认 surface 为 `chat`，返回 `conversation`。同一请求重放沿用首次分配，更改内容须使用新的 requestId。请求体上限为 256 KiB。 |
 | `GET /agent-conversations/transcript?id=…` | 返回 `items`，沿用协作成员消息的 `id, kind, title, text` 格式。独立会话从其绑定定位原生记录，协作子任务使用所属 Lead 的任务记录。 |

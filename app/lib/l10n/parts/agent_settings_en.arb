@@ -121,5 +121,19 @@
   "agentSetupDisabledBody": "{agent} is installed on {host}, but disabled. Enable it in Agents settings to start new conversations.",
   "agentSettingsSaveFailed": "Couldn’t save agent settings. Previous settings were restored.",
   "agentSettingsPermissionPlan": "Plan mode",
-  "agentSettingsPermissionAcceptEdits": "Accept edits"
+  "agentSettingsPermissionAcceptEdits": "Accept edits",
+  "agentCliManage": "Manage CLI",
+  "agentCliInstall": "Install CLI",
+  "agentCliUpdate": "Update CLI",
+  "agentCliUninstall": "Uninstall CLI",
+  "agentCliUninstallBody": "Remove the copy of {agent} installed by dsh-Go on {host}? Your sign-in and conversation history will be kept.",
+  "agentCliWorking": "Working on this host…",
+  "agentCliInstalled": "Installed {agent}.",
+  "agentCliUpdated": "Updated {agent}.",
+  "agentCliUninstalled": "Uninstalled the managed copy of {agent}.",
+  "agentCliExternal": "Installed outside dsh-Go",
+  "agentCliExternalBody": "Use the original installer or package manager to update or uninstall it on this host.",
+  "agentCliBusy": "This CLI is in use or already being changed. Close its running terminal or wait for the current operation, then try again.",
+  "agentCliUnavailable": "This action is no longer available. Recheck this host.",
+  "agentCliFailed": "The CLI operation didn’t complete. Recheck the installation before trying again."
 }

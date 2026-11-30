@@ -156,6 +156,10 @@ class DshProcess(
                 val selected = SafeMode.profileArg(arg, safe)
                 if (selected != null) profileSelected = true
                 // Phone control: add its --patch overlay to `dsh web` (never in safe mode).
+                if (!safe && arg.startsWith("PATH=")) {
+                    argv += "$arg:/root/.dsh/profiles/web/dsh-go-agent-clis/bin"
+                    continue
+                }
                 val withPhone = if (phone && !safe && !phoneMounted) PhoneGuest.launchArg(selected ?: arg) else null
                 if (withPhone != null) phoneMounted = true
                 val withSearch = if (searchPending) SessionSearchGuest.launchArg(withPhone ?: selected ?: arg) else null

@@ -151,6 +151,7 @@ List<Override> _baseOverrides({
   Completer<List<AgentConversationAgent>?>? pendingCatalog,
   _RecordingWorkspacePrefs? workspacePrefs,
   List<Workspace> workspaces = const [],
+  List<AgentConversationAgent> Function()? managedCatalog,
 }) => [
   activeHostProvider.overrideWith(_HostCtrl.new),
   activeConnectionProvider.overrideWithValue(const AsyncData(null)),
@@ -162,6 +163,7 @@ List<Override> _baseOverrides({
   ),
   _catalogModeProvider.overrideWith(() => _InitialCatalogModeCtrl(initialCatalog)),
   agentConversationCatalogProvider.overrideWith((ref) async {
+    if (managedCatalog != null) return managedCatalog();
     final mode = ref.watch(_catalogModeProvider);
     switch (mode) {
       case _CatalogMode.dshOnly:
@@ -202,6 +204,87 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+  });
+
+  testWidgets('CLI setup installs, updates, and confirms removal against the current host', (tester) async {
+    usePhoneView(tester);
+    String? version;
+    final actions = <AgentCliAction>[];
+    final installPending = Completer<void>();
+    late BuildContext page;
+    await tester.pumpWidget(testApp(
+      Builder(
+        builder: (context) {
+          page = context;
+          return Scaffold(
+            body: FilledButton(
+              onPressed: () => showAgentCliSetupSheet(context, agentId: 'codex'),
+              child: const Text('open CLI'),
+            ),
+          );
+        },
+      ),
+      overrides: [
+        ..._baseOverrides(managedCatalog: () => [
+          _dshOnly,
+          AgentConversationAgent(
+            id: 'codex',
+            cli: true,
+            installed: version != null,
+            cliManagement: AgentCliManagement(
+              managed: version != null,
+              version: version,
+              actions: version == null
+                  ? {AgentCliAction.install}
+                  : {AgentCliAction.update, AgentCliAction.uninstall},
+            ),
+          ),
+        ]),
+        agentCliManagementProvider.overrideWith((ref) => (agent, action) async {
+          expect(agent, 'codex');
+          actions.add(action);
+          version = switch (action) {
+            AgentCliAction.install => '1.0.0',
+            AgentCliAction.update => '1.1.0',
+            AgentCliAction.uninstall => null,
+          };
+          if (action == AgentCliAction.install) await installPending.future;
+          ref.invalidate(agentConversationCatalogProvider);
+        }),
+      ],
+    ));
+    await _tapVisible(tester, find.text('open CLI'));
+    final l10n = page.l10n;
+    final install = find.byKey(const ValueKey('agent-cli-install'));
+    final update = find.byKey(const ValueKey('agent-cli-update'));
+    final uninstall = find.byKey(const ValueKey('agent-cli-uninstall'));
+    await _tapVisible(tester, install);
+    expect(tester.widget<ListPageRow>(install).onTap, isNull);
+    expect(actions, [AgentCliAction.install]);
+    installPending.complete();
+    await pumpFrames(tester, 8);
+    expect(tester.widget<ListPageRow>(update).subtitle, '1.0.0');
+    await _tapVisible(tester, update);
+    expect(tester.widget<ListPageRow>(update).subtitle, '1.1.0');
+    await _tapVisible(tester, uninstall);
+    expect(actions, [AgentCliAction.install, AgentCliAction.update]);
+    await _tapVisible(tester, find.text(l10n.commonCancel));
+    expect(tester.widget<ListPageRow>(uninstall).onTap, isNotNull);
+    await _tapVisible(tester, uninstall);
+    await _tapVisible(tester, find.widgetWithText(FilledButton, l10n.agentCliUninstall));
+    expect(actions, AgentCliAction.values);
+    expect(install, findsOneWidget);
+
+    version = '1.1.0';
+    final container = ProviderScope.containerOf(page, listen: false);
+    container.invalidate(agentConversationCatalogProvider);
+    await pumpFrames(tester, 8);
+    await _tapVisible(tester, uninstall);
+    container.read(activeHostProvider.notifier).select(_hostB);
+    await pumpFrames(tester, 8);
+    await _tapVisible(tester, find.widgetWithText(FilledButton, l10n.agentCliUninstall));
+    expect(actions, AgentCliAction.values, reason: 'an open confirmation cannot uninstall on a different host');
+    expect(version, '1.1.0');
   });
 
   for (final mode in [_CatalogMode.dshOnly, _CatalogMode.offlineError]) {

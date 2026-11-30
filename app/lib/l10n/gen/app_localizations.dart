@@ -4136,6 +4136,90 @@ abstract class L10n {
   /// **'自动接受编辑'**
   String get agentSettingsPermissionAcceptEdits;
 
+  /// No description provided for @agentCliManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理 CLI'**
+  String get agentCliManage;
+
+  /// No description provided for @agentCliInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装 CLI'**
+  String get agentCliInstall;
+
+  /// No description provided for @agentCliUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新 CLI'**
+  String get agentCliUpdate;
+
+  /// No description provided for @agentCliUninstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'卸载 CLI'**
+  String get agentCliUninstall;
+
+  /// No description provided for @agentCliUninstallBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'从「{host}」移除由 dsh-Go 安装的 {agent} 吗？登录状态和对话历史会保留。'**
+  String agentCliUninstallBody(String agent, String host);
+
+  /// No description provided for @agentCliWorking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在当前主机上处理…'**
+  String get agentCliWorking;
+
+  /// No description provided for @agentCliInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装 {agent}。'**
+  String agentCliInstalled(String agent);
+
+  /// No description provided for @agentCliUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已更新 {agent}。'**
+  String agentCliUpdated(String agent);
+
+  /// No description provided for @agentCliUninstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已卸载由 dsh-Go 安装的 {agent}。'**
+  String agentCliUninstalled(String agent);
+
+  /// No description provided for @agentCliExternal.
+  ///
+  /// In zh, this message translates to:
+  /// **'由其他工具安装'**
+  String get agentCliExternal;
+
+  /// No description provided for @agentCliExternalBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'请在这台主机上用原来的安装器或软件包管理器更新或卸载。'**
+  String get agentCliExternalBody;
+
+  /// No description provided for @agentCliBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'此 CLI 正在使用或已有操作在进行。关闭正在运行的终端，或等待操作完成后重试。'**
+  String get agentCliBusy;
+
+  /// No description provided for @agentCliUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'此操作已不可用，请重新检测当前主机。'**
+  String get agentCliUnavailable;
+
+  /// No description provided for @agentCliFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'CLI 操作未完成。请重新检测安装状态后再试。'**
+  String get agentCliFailed;
+
   /// No description provided for @agentSidebarTabOpen.
   ///
   /// In zh, this message translates to:

@@ -54,7 +54,7 @@ Open Agents in Settings to manage the vendor CLIs detected on the current host. 
 
 You can also save a named launch profile. For example, create a DSH profile called Code review, select a model and agent preset available on your host, and choose the profile from New chat.
 
-Claude Code, Codex and Antigravity run on the current host. The picker also lists CLIs the host has yet to detect. Open an entry for setup instructions, install its CLI on the host or switch to a development host that already has it, then check again. You can save a CLI profile before the executable is available. Each host has its own profiles.
+The picker also lists CLIs the host has yet to detect. On supported hosts, select a vendor in Agents settings or in the picker and tap **Install CLI**. For a copy installed by dsh-Go, open the vendor’s action menu and choose **Manage CLI** to update or uninstall it. Updates and removals require its running terminals to be closed. The app preserves sign-in and conversation history. If you installed the CLI another way, use its original installer or package manager on the host, then recheck. You can save a CLI profile before installation. Each host has its own profiles.
 
 On a phone, the tab bar shows the current conversation. Swipe across it to switch to an adjacent conversation, or tap the count on the left to see all open tabs. You can also open a conversation from the sidebar or search history by agent, working directory or keyword. In an external agent conversation, switch between touch chat and the original terminal to read messages or operate the CLI's interactive menus. The host must keep running to reattach to the original terminal process.
 

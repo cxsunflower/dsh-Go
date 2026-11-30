@@ -134,4 +134,36 @@ void main() {
       throwsA(isA<DshRemoteException>().having((e) => e.code, 'code', 'forbidden')),
     );
   });
+
+  test('CLI management reads host capability and sends only vendor and action', () async {
+    serve = (r) => reply(r, 200, {
+      'version': 1,
+      'agents': [
+        {'id': 'dsh', 'chat': true},
+        {
+          'id': 'codex',
+          'cli': true,
+          'cliManagement': {
+            'managed': true,
+            'version': '1.2.3',
+            'actions': ['update', 'uninstall', 'unknown-future-action'],
+          },
+        },
+      ],
+    });
+    final catalog = (await client.agentConversationCatalog())!;
+    expect(catalog.first.cliManagement, isNull);
+    final management = catalog.last.cliManagement!;
+    expect(management.managed, isTrue);
+    expect(management.version, '1.2.3');
+    expect(management.actions, {AgentCliAction.update, AgentCliAction.uninstall});
+    serve = (request) async {
+      expect(request.headers.value('cookie'), 'dsh-auth-test=fixture');
+      expect(request.uri.path, '/dsh-go/v1/agent-conversations/cli');
+      expect(request.method, 'POST');
+      expect(jsonDecode(await utf8.decoder.bind(request).join()), {'agent': 'codex', 'action': 'update'});
+      return reply(request, 200, {'version': 1, 'agent': 'codex'});
+    };
+    await client.manageAgentCli('codex', AgentCliAction.update);
+  });
 }

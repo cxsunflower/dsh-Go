@@ -433,6 +433,12 @@ class _AgentsSettingsPageState extends ConsumerState<AgentsSettingsPage> {
                     title: l10n.agentSettingsCommandConfig,
                     onTap: () => Navigator.of(sheet).pop('config'),
                   ),
+                if (!isDsh && agent.cliManagement != null)
+                  ListPageRow(
+                    icon: AppIcons.download,
+                    title: l10n.agentCliManage,
+                    onTap: () => Navigator.of(sheet).pop('manage-cli'),
+                  ),
                 if (canEdit)
                   ListPageRow(
                     icon: AppIcons.add,
@@ -489,6 +495,8 @@ class _AgentsSettingsPageState extends ConsumerState<AgentsSettingsPage> {
         );
       case 'config':
         await _openAgentConfigSheet(agent, canEdit: canEdit, ownerHost: ownerHost, ownerIdentity: ownerIdentity);
+      case 'manage-cli':
+        await showAgentCliSetupSheet(context, agentId: agent.id);
       case 'create':
         if (ownerIdentity == null) return;
         await _openForm(initialAgent: agent.id);

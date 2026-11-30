@@ -18,6 +18,28 @@ String _field(JsonMap row, String key) {
   throw DshProtocolException('Missing agent conversation field $key');
 }
 
+enum AgentCliAction { install, update, uninstall }
+
+class AgentCliManagement {
+  const AgentCliManagement({required this.managed, this.version, this.actions = const {}});
+
+  final bool managed;
+  final String? version;
+  final Set<AgentCliAction> actions;
+
+  factory AgentCliManagement.fromJson(JsonMap row) {
+    final names = asStringList(row['actions']);
+    return AgentCliManagement(
+      managed: asBool(row['managed']) ?? false,
+      version: asString(row['version']),
+      actions: {
+        for (final action in AgentCliAction.values)
+          if (names.contains(action.name)) action,
+      },
+    );
+  }
+}
+
 class AgentConversationAgent {
   const AgentConversationAgent({
     required this.id,
@@ -31,6 +53,7 @@ class AgentConversationAgent {
     this.binary,
     this.permissionModes = const [],
     this.commandPreviews = const {},
+    this.cliManagement,
   });
   final String id;
   final List<String> models;
@@ -40,6 +63,7 @@ class AgentConversationAgent {
   final String? binary;
   final List<String> permissionModes;
   final Map<String, String> commandPreviews;
+  final AgentCliManagement? cliManagement;
 
   factory AgentConversationAgent.fromJson(Object? value) {
     final row = asMapOrEmpty(value);
@@ -57,6 +81,10 @@ class AgentConversationAgent {
       commandPreviews: {
         for (final entry in asMapOrEmpty(row['commandPreviews']).entries)
           if (entry.value case final String preview) entry.key: preview,
+      },
+      cliManagement: switch (row['cliManagement']) {
+        final JsonMap management => AgentCliManagement.fromJson(management),
+        _ => null,
       },
     );
   }
@@ -221,6 +249,21 @@ extension AgentConversationsApi on DshClient {
     final response = await _host.get('$_path/settings', followRedirects: false);
     if (_legacyRoute(response)) return null;
     return AgentVendorSettings.fromJson(_envelope(response)['settings']);
+  }
+
+  Future<void> manageAgentCli(String agent, AgentCliAction action) async {
+    final response = await _host.postBytes(
+      '$_path/cli',
+      utf8.encode(jsonEncode({'agent': agent, 'action': action.name})),
+      contentType: 'application/json',
+      followRedirects: false,
+      timeout: const Duration(minutes: 11),
+    );
+    if (_legacyRoute(response)) {
+      throw const DshRemoteException('agent-cli-action-unavailable', 'This host does not support CLI management');
+    }
+    final data = _envelope(response);
+    if (data['agent'] != agent) throw const DshProtocolException('Host returned another agent');
   }
 
   Future<AgentVendorSettings?> saveAgentVendorSettings(AgentVendorSettings settings) async {

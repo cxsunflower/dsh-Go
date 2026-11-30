@@ -74,7 +74,7 @@ export async function agyIdentityOptions(subprocess, platform, file, cwd, signal
     env };
 }
 
-export function createCollaborationExecution(ctx) {
+export function createCollaborationExecution(ctx, cliManager) {
   const controller = () => ctx.get('terminalController');
   const supports = subprocess => supportsTaskTerminal(controller(), subprocess);
   async function profileFor(task) {
@@ -107,7 +107,9 @@ export function createCollaborationExecution(ctx) {
       if (!supports(subprocess)) return [];
       const signal = new AbortController().signal;
       const { platform } = await subprocess.terminalEnvironment(signal);
-      const installed = await Promise.all(agents.map(id => executable(subprocess, platform, id, signal)));
+      const installed = await Promise.all(agents.map(async id => cliManager
+        ? (await cliManager.catalog(subprocess, platform, id, signal)).installed
+        : !!await executable(subprocess, platform, id, signal)));
       return agents.filter((_, index) => installed[index]);
     },
     async start({ lead, task, cwd }) {
@@ -122,12 +124,16 @@ export function createCollaborationExecution(ctx) {
       }
       const signal = new AbortController().signal;
       const { platform } = await subprocess.terminalEnvironment(signal);
-      const program = await executable(subprocess, platform, task.agent, signal);
-      if (!program) throw unavailable();
       const { args, env } = await launchOptions(subprocess, platform, task, grant, cwd, signal);
-      await controller().dshGoCreateTaskTerminal(lead, grant.terminalId, {
-        name: program.name, argv: [...program.argv, ...args], cwd, env: { ...profile.env, ...env },
-      }, signal);
+      const terminal = controller();
+      const start = program => {
+        if (!program) throw unavailable();
+        return terminal.dshGoCreateTaskTerminal(lead, grant.terminalId, {
+          name: program.name, argv: [...program.argv, ...args], cwd, env: { ...profile.env, ...env },
+        }, signal);
+      };
+      if (cliManager) await cliManager.withProgram(subprocess, platform, task.agent, signal, terminal, lead.id, grant.terminalId, start);
+      else await start(await executable(subprocess, platform, task.agent, signal));
       return { terminalId: grant.terminalId, ...scope, ...(task.agent === 'claude' && { sessionId: grant.uuid }) };
     },
     async cancel({ lead, task }) {
