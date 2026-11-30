@@ -92,7 +92,89 @@ void main() {
     };
     final page = await client.agentConversationHistory(scope: 'all', query: 'a & b', agent: 'claude', cursor: 'a/b');
     expect(page.conversations.single.ownerSessionId, 'owner');
+    expect(page.conversations.single.pinned, isFalse);
+    expect(page.conversations.single.archived, isFalse);
+    expect(page.conversations.single.customTitle, isNull);
     expect(page.nextCursor, 'b/c');
+  });
+
+  test('external metadata update preserves explicit false and returns the canonical host row', () async {
+    serve = (request) async {
+      expect(request.method, 'POST');
+      expect(request.uri.path, '/dsh-go/v1/agent-conversations');
+      expect(request.headers.contentType?.mimeType, 'application/json');
+      expect(jsonDecode(await utf8.decoder.bind(request).join()), {
+        'op': 'update',
+        'id': 'old-alias',
+        'requestId': 'edit-1',
+        'title': 'claude',
+        'pinned': false,
+        'archived': false,
+      });
+      return reply(request, 200, {
+        'version': 1,
+        'conversation': {...row, 'title': 'claude', 'customTitle': 'claude', 'pinned': false, 'archived': false},
+      });
+    };
+    final updated = await client.updateAgentConversation(
+      'old-alias',
+      title: 'claude',
+      pinned: false,
+      archived: false,
+      requestId: 'edit-1',
+    );
+    expect(updated.id, 'opaque/id');
+    expect(updated.title, 'claude');
+    expect(updated.customTitle, 'claude');
+    expect(updated.pinned, isFalse);
+    expect(updated.archived, isFalse);
+    expect(AgentConversation.fromJson(updated.toJson()).customTitle, 'claude');
+  });
+
+  test('archived history sends an explicit filter and requires host acknowledgement', () async {
+    serve = (request) {
+      expect(request.uri.queryParameters, {'scope': 'all', 'archived': 'true', 'cursor': 'archive/cursor'});
+      return reply(request, 200, {
+        'version': 1,
+        'archived': true,
+        'conversations': [
+          {...row, 'pinned': true, 'archived': true, 'canResume': false},
+        ],
+        'nextCursor': null,
+      });
+    };
+    final page = await client.agentConversations(scope: 'all', archived: true, cursor: 'archive/cursor');
+    final archived = AgentConversation.fromJson(page.conversations.single.toJson());
+    expect(archived.pinned, isTrue);
+    expect(archived.archived, isTrue);
+    expect(archived.canResume, isFalse);
+
+    serve = (request) => reply(request, 200, {
+      'version': 1,
+      'conversations': [row],
+    });
+    await expectLater(
+      client.agentConversationHistory(archived: true),
+      throwsA(isA<DshRemoteException>().having((e) => e.code, 'code', 'agent-conversation-management-unavailable')),
+    );
+  });
+
+  test('archive propagates the host refusal while omitting fields that did not change', () async {
+    serve = (request) async {
+      expect(jsonDecode(await utf8.decoder.bind(request).join()), {
+        'op': 'update',
+        'id': 'opaque/id',
+        'requestId': 'archive-active',
+        'archived': true,
+      });
+      return reply(request, 409, {
+        'error': {'code': 'conversation-active', 'message': 'Stop active work before archiving this conversation'},
+      });
+    };
+    await expectLater(
+      client.updateAgentConversation('opaque/id', archived: true, requestId: 'archive-active'),
+      throwsA(isA<DshRemoteException>().having((e) => e.code, 'code', 'conversation-active')),
+    );
   });
 
   test('vendor settings use the addressed host and retain explicit CLI enablement', () async {

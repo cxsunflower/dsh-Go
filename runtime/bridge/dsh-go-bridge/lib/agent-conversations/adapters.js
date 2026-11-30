@@ -7,7 +7,7 @@ import { providerIdentity } from '../collaboration/provider-identity.js';
 import { readIdentity, samePath, saveIdentity, validId } from '../collaboration/pty-transcript.js';
 import { agentTheme } from '../collaboration/themes.js';
 import { agentIds, agentProfiles } from './profiles.js';
-import { providerSessions } from './provider-stores.js';
+import { deleteProviderSession, providerSessions } from './provider-stores.js';
 import { permissionArgs, vendorExecutable, vendorMetadata, vendors } from './vendors.js';
 
 const unavailable = () => new BoardError(409, 'agent-unavailable', 'The selected CLI is unavailable on this host');
@@ -56,7 +56,7 @@ export function createAgentAdapters(ctx, cliManager) {
         return (await providerSessions(id, profiles[id], { cwd, nativeId })).map(row => ({ ...row, ...identity }));
       }))).flat();
     },
-    async start({ lead, id, agent, cwd, model, prompt, nativeId, permissionMode = 'default', profileId, hostId }) {
+    async start({ lead, id, agent, cwd, model, prompt, nativeId, permissionMode = 'default', profileId, hostId, restart = false }) {
       const grant = grantFor(ctx, { lead, id, agent, cwd });
       const vendor = vendors[agent];
       const modeArgs = permissionArgs(agent, permissionMode);
@@ -71,8 +71,13 @@ export function createAgentAdapters(ctx, cliManager) {
         if (current.profileId !== profileId || current.hostId !== hostId) throw noSession();
       }
       if (nativeId !== undefined) {
-        if (!vendor.chat || !validId(nativeId) || (await providerSessions(agent, profile, { cwd, nativeId })).length !== 1) throw noSession();
-      } else {
+        const matches = vendor.chat && validId(nativeId) ? await providerSessions(agent, profile, { cwd, nativeId }) : [];
+        if (matches.length !== 1) {
+          if (!restart) throw noSession();
+          nativeId = undefined;
+        }
+      }
+      if (nativeId === undefined) {
         model ??= profile.model;
         if (model !== undefined && !profile.models.includes(model)) throw invalid('Unknown model for this agent');
       }
@@ -155,6 +160,16 @@ export function createAgentAdapters(ctx, cliManager) {
       const rows = await providerSessions(agent, profile, { cwd, nativeId, transcript: true });
       // A live CLI may not have flushed its first native record yet.
       return rows.length === 1 ? rows[0].items : [];
+    },
+    async deleteHistory({ agent, nativeId, cwd, profileId, hostId }) {
+      if (!agentIds.includes(agent) || !validId(nativeId) || !isAbsolute(cwd ?? '')) return;
+      const profile = (await agentProfiles())[agent];
+      if (!profile) return;
+      if (profileId !== undefined) {
+        const current = providerIdentity(ctx, agent, profile);
+        if (current.profileId !== profileId || current.hostId !== hostId) return;
+      }
+      await deleteProviderSession(agent, profile, { cwd, nativeId });
     },
   };
 }

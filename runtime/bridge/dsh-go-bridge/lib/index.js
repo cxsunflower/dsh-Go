@@ -459,7 +459,7 @@ export function apply(ctx, config) {
         if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: { code: "method-not-allowed", message: "method not allowed" } });
         return send(res, 200, { v: 1, bridge: VERSION,
           capabilities: [...CAPABILITIES, ...(collaboration.supported() ? ["collaboration"] : []),
-            ...(conversations.supported() ? ["agent-conversations"] : [])] });
+            ...(conversations.supported() ? ["agent-conversations", "agent-conversation-management"] : [])] });
       }
       if (path === `${PREFIX}/v1/inventory`) {
         if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: { code: "method-not-allowed", message: "method not allowed" } });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { zstdCompressSync } from 'node:zlib';
 import { createAgentAdapters } from '../bridge/dsh-go-bridge/lib/agent-conversations/adapters.js';
 import { createAgentConversations } from '../bridge/dsh-go-bridge/lib/agent-conversations/service.js';
+import { deleteProviderSession } from '../bridge/dsh-go-bridge/lib/agent-conversations/provider-stores.js';
 import { openCodexRoot, readCodexRoot } from '../bridge/dsh-go-bridge/lib/collaboration/pty-transcript.js';
 
 const prompt = '--model "two words"\n  雪 & | $(echo literal) %PATH%  ';
@@ -208,6 +209,58 @@ test('a compressed header scan releases an active decoder before the rollout is 
       if (i === 0) assert.equal((await readCodexRoot(root, f.sqlite)).at(-1).text, 'end');
     } finally { await root.handle.close(); }
   }));
+});
+
+test('Codex provider delete removes the index and exact verified plain or compressed rollout', async t => {
+  let db;
+  t.after(() => db?.close());
+  const f = await fixture(t);
+  db = new DatabaseSync(join(f.sqlite, 'state_5.sqlite'));
+  db.exec('CREATE TABLE threads(id TEXT PRIMARY KEY, cwd, rollout_path, source)');
+  const index = db.prepare('INSERT INTO threads VALUES(?,?,?,?)');
+  const profile = { root: f.codex, dbDir: f.sqlite };
+  for (const [compressed, source] of [[false, 'cli'], [true, 'vscode']]) {
+    await t.test(compressed ? 'compressed' : 'plain', async () => {
+      const id = randomUUID(), path = join(f.codex, 'sessions', 'rollout-' + id + '.jsonl');
+      const file = compressed ? path + '.zst' : path;
+      index.run(id, f.cwd, path, source);
+      await jsonl(path, [{ type: 'session_meta', payload: { id, cwd: f.cwd, source } }], compressed);
+      await deleteProviderSession('codex', profile, { cwd: f.cwd, nativeId: id });
+      assert.equal(db.prepare('SELECT id FROM threads WHERE id = ?').get(id), undefined);
+      await assert.rejects(readFile(file), { code: 'ENOENT' });
+      await deleteProviderSession('codex', profile, { cwd: f.cwd, nativeId: id });
+    });
+  }
+});
+
+test('Codex provider delete preserves foreign, forked, and mismatched rollout files', async t => {
+  let db;
+  t.after(() => db?.close());
+  const f = await fixture(t);
+  db = new DatabaseSync(join(f.sqlite, 'state_5.sqlite'));
+  db.exec('CREATE TABLE threads(id TEXT PRIMARY KEY, cwd, rollout_path, source)');
+  const index = db.prepare('INSERT INTO threads VALUES(?,?,?,?)');
+  const profile = { root: f.codex, dbDir: f.sqlite };
+  const foreignRoot = join(f.dir, 'foreign');
+  await mkdir(join(foreignRoot, 'sessions'), { recursive: true });
+  await mkdir(join(f.codex, 'sessions'), { recursive: true });
+  const linked = join(f.codex, 'sessions', 'redirected');
+  await symlink(join(foreignRoot, 'sessions'), linked, 'junction');
+  for (const [directory, overrides] of [
+    [join(foreignRoot, 'sessions'), {}], [linked, {}],
+    [join(f.codex, 'sessions'), { parent_thread_id: randomUUID() }],
+    [join(f.codex, 'sessions'), { cwd: f.other }],
+    [join(f.codex, 'sessions'), { id: randomUUID() }],
+    [join(f.codex, 'sessions'), { source: 'vscode' }],
+  ]) {
+    const id = randomUUID(), path = join(directory, 'rollout-' + id + '.jsonl');
+    index.run(id, f.cwd, path, 'cli');
+    await jsonl(path, [{ type: 'session_meta', payload: { id, cwd: f.cwd, source: 'cli', ...overrides } }]);
+    const before = await readFile(path);
+    await deleteProviderSession('codex', profile, { cwd: f.cwd, nativeId: id });
+    assert.deepEqual(await readFile(path), before);
+    assert.equal(db.prepare('SELECT id FROM threads WHERE id = ?').get(id)?.id, id);
+  }
 });
 
 test('Antigravity requires a single native workspace and its actual CLI trajectory; callback identity survives restart', async t => {

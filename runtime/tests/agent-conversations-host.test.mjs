@@ -315,6 +315,298 @@ test('workspace discovery projects collaboration children without running the bo
   await assert.rejects(f.service.transcript(row.id), { code: 'conversation-not-found' });
 });
 
+test('external metadata is explicit, request-idempotent and durable when late identity is confirmed', async t => {
+  const f = await fixture(t);
+  const { conversation: initial } = await f.service.mutate({ op: 'create', agent: 'codex', cwd: f.dir, requestId: 'external' });
+  const patch = (requestId, fields) => f.service.mutate({ op: 'update', id: initial.id, requestId, ...fields });
+  const provider = { agent: 'codex', nativeId: 'native-late', cwd: f.dir, updatedAt: 12, title: 'Generated provider title' };
+  f.histories.push(provider);
+  const [discovered] = (await f.service.list({ cwd: f.dir, query: provider.title })).conversations;
+  assert.notEqual(discovered.id, initial.id);
+  assert.equal(discovered.title, provider.title);
+  assert.equal(discovered.customTitle, undefined);
+  assert.equal(discovered.pinned, false);
+  assert.equal(discovered.archived, false);
+
+  const title = '👨‍👩‍👧‍👦'.repeat(39) + 'e\u0301'.repeat(40) + '🇨🇳';
+  for (const fields of [{}, { title: '  ' }, { title: title + '界' }, { title: 'two\nlines' },
+    { title: 'Cookie: secret-value' }, { pinned: 'true' }, { archived: null }]) {
+    await assert.rejects(patch('invalid', fields), { code: 'invalid-request' });
+  }
+  const rename = { title: '  ' + title + '  ', pinned: true };
+  const [a, b] = await Promise.all([patch('rename', rename), patch('rename', rename)]);
+  assert.deepEqual(a, b);
+  assert.equal(a.conversation.title, title);
+  assert.equal(a.conversation.customTitle, title);
+  assert.equal(a.conversation.pinned, true);
+  await assert.rejects(patch('rename', { pinned: false }), { code: 'request-conflict' });
+  f.identities.set(f.starts[0].id, provider.nativeId);
+  assert.deepEqual((await f.service.list({ cwd: f.dir })).conversations.map(r => r.id), [initial.id]);
+  assert.equal((await f.service.mutate({ op: 'update', id: discovered.id, requestId: 'linked-pinned', pinned: true })).conversation.id,
+    initial.id);
+  assert.equal((await f.service.list({ cwd: f.dir, query: 'Generated provider title' })).conversations.length, 0);
+  assert.equal((await f.service.list({ cwd: f.dir, query: '🇨🇳' })).conversations[0].id, initial.id);
+
+  const archive = { archived: true, title: 'codex' };
+  const terminal = f.terminals.get(initial.terminalId);
+  for (const state of ['running', 'allocating', 'closing']) {
+    terminal.state = state;
+    await assert.rejects(patch('archive', archive), { code: 'conversation-active' });
+    assert.equal((await patch('rename', rename)).conversation.title, title);
+  }
+  terminal.state = 'exited';
+  const { conversation: archived } = await patch('archive', archive);
+  assert.equal(archived.archived, true);
+  assert.equal(archived.canResume, false);
+  assert.equal(archived.id, initial.id);
+  assert.equal(f.terminals.get(initial.terminalId), terminal);
+  await f.reopen();
+
+  const open = { cwd: f.dir, agent: 'codex' };
+  assert.deepEqual((await f.service.list(open)).conversations, []);
+  const archivedPage = await f.service.list({ ...open, archived: 'true', query: 'codex' });
+  assert.equal(archivedPage.archived, true);
+  assert.equal(archivedPage.conversations.length, 1);
+  assert.equal(archivedPage.conversations[0].customTitle, 'codex');
+  assert.equal(archivedPage.conversations[0].pinned, true);
+  await assert.rejects(f.service.mutate({ op: 'resume', id: initial.id, requestId: 'resume-archived', restart: true }),
+    { code: 'conversation-archived' });
+  await assert.rejects(f.service.mutate({ op: 'resume', id: discovered.id, requestId: 'resume-old-id' }),
+    { code: 'conversation-archived' });
+  assert.equal((await f.service.transcript(initial.id)).items[0].text, provider.nativeId);
+  assert.equal(f.starts.length, 1);
+
+  const restored = (await patch('restore', { archived: false })).conversation;
+  assert.equal(restored.archived, false);
+  assert.equal(restored.pinned, true);
+  assert.equal(restored.canResume, true);
+  assert.equal((await patch('archive', archive)).conversation.archived, false, 'replaying an earlier archive does not undo restore');
+  assert.deepEqual((await f.service.list({ ...open, archived: true })).conversations, []);
+  const unpinned = (await patch('unpin', { pinned: false })).conversation;
+  assert.equal(unpinned.pinned, false);
+  assert.equal(unpinned.customTitle, 'codex');
+  const disk = await readFile(join(f.dir, 'dsh-go-agent-conversations', 'conversations.sqlite'));
+  assert.equal(disk.includes(Buffer.from(provider.title)), false);
+  assert.equal(disk.includes(Buffer.from('secret-value')), false);
+});
+
+test('native, task and standalone bindings share canonical metadata only for the exact provider identity', async t => {
+  const f = await fixture(t);
+  const profile = { profileId: 'one-profile', hostId: 'host' };
+  const h = { ...profile, agent: 'codex', nativeId: 'same-native', cwd: f.dir, updatedAt: 13, title: 'Provider history' };
+  f.histories.push(h);
+  f.adapters.profileIdentity = async () => profile;
+  const query = { agent: 'codex', scope: 'all' };
+  const [native] = (await f.service.list(query)).conversations;
+  const update = (id, requestId, fields) => f.service.mutate({ op: 'update', id, requestId, ...fields });
+  await update(native.id, 'native-pin', { title: 'Native override', pinned: true });
+
+  const task = { id: 'later-task', agent: h.agent, cwd: h.cwd, title: 'Task description', status: 'pending' };
+  const board = { supported: () => true, conversations: async () => [{ task, leadId: 'lead', workspace: f.dir, updatedAt: 15 }] };
+  const taskId = 'task:' + task.id;
+  await f.reopen(board);
+  assert.equal((await f.service.list(query)).conversations.length, 2);
+  await assert.rejects(update(taskId, 'pending-archive', { archived: true }), { code: 'conversation-active' });
+  await update(taskId, 'task-rename', { title: 'Latest user title' });
+
+  Object.assign(task, profile, { sessionId: h.nativeId, terminalId: 'task-pty', status: 'completed' });
+  f.terminals.set(task.terminalId, { id: task.terminalId, owner: 'lead', state: 'closing' });
+  f.histories.push({ ...h, profileId: 'other-profile' }, { ...h, cwd: join(f.dir, 'other-cwd') });
+  f.services.workspaceRegistry.archivedSessionIds = ['lead'];
+  await assert.rejects(update(native.id, 'archive-alias', { archived: true }), { code: 'conversation-active' });
+  delete f.services.workspaceRegistry.archivedSessionIds;
+  const merged = (await f.service.list(query)).conversations;
+  assert.equal(merged.length, 3);
+  assert.equal(merged[0].id, native.id);
+  assert.equal(merged[0].customTitle, 'Latest user title');
+  assert.equal(merged[0].pinned, true);
+  assert.ok(merged.slice(1).every(row => row.customTitle === undefined && !row.pinned));
+
+  f.terminals.delete(task.terminalId);
+  assert.equal((await update(taskId, 'archive-task', { archived: true })).conversation.id, native.id);
+  assert.equal((await f.service.list({ ...query, archived: true })).conversations[0].id, native.id);
+  await assert.rejects(f.service.mutate({ op: 'resume', id: taskId, requestId: 'resume-alias' }), { code: 'conversation-archived' });
+  await update(native.id, 'restore-task', { archived: false });
+  const resumed = (await f.service.mutate({ op: 'resume', id: native.id, requestId: 'resume-task' })).conversation;
+  assert.equal(resumed.id, native.id);
+  assert.equal(f.starts.at(-1).nativeId, h.nativeId);
+  await f.reopen(board);
+  const [bound] = (await f.service.list(query)).conversations;
+  assert.equal(bound.id, native.id);
+  assert.equal(bound.terminalId, resumed.terminalId);
+  assert.equal(bound.customTitle, 'Latest user title');
+  assert.equal(bound.pinned, true);
+  await assert.rejects(update(taskId, 'archive-running-binding', { archived: true }), { code: 'conversation-active' });
+});
+
+test('a canonical resume reuses the live terminal on a previously separate alias', async t => {
+  const f = await fixture(t);
+  const { conversation: created } = await f.service.mutate({ op: 'create', agent: 'codex', cwd: f.dir, requestId: 'create-first' });
+  const h = { agent: 'codex', title: 'Discovered separately', nativeId: 'same-native', cwd: f.dir, updatedAt: 44 };
+  f.histories.push(h);
+  const [alias] = (await f.service.list({ cwd: f.dir, query: h.title })).conversations;
+  const resumed = (await f.service.mutate({ op: 'resume', id: alias.id, requestId: 'resume-alias' })).conversation;
+  f.identities.set(f.starts[0].id, h.nativeId);
+  f.terminals.delete(created.terminalId);
+  await f.reopen();
+
+  const page = await f.service.list({ cwd: f.dir });
+  assert.deepEqual(page.conversations.map(row => [row.id, row.terminalId]), [[created.id, resumed.terminalId]]);
+  const open = await f.service.mutate({ op: 'resume', id: created.id, requestId: 'resume-canonical' });
+  assert.equal(open.conversation.terminalId, resumed.terminalId);
+  assert.equal(f.starts.length, 2);
+  await assert.rejects(f.service.mutate({ op: 'update', id: alias.id, requestId: 'reject-active-alias', archived: true }),
+    { code: 'conversation-active' });
+});
+
+test('an external task can be restored and deleted while its native Lead stays archived', async t => {
+  const f = await fixture(t);
+  f.addSession('archived-lead');
+  const history = { agent: 'codex', nativeId: 'task-native', cwd: f.dir, updatedAt: 17, title: 'Provider history' };
+  f.histories.push(history);
+  const task = { id: 'archived-lead-task', agent: history.agent, cwd: f.dir, title: 'Task',
+    sessionId: history.nativeId, status: 'completed' };
+  const items = [{ id: 'message', kind: 'assistant', title: '', text: 'Task reply' }];
+  const deleted = [];
+  await f.reopen({ supported: () => true,
+    conversations: async () => deleted.length ? [] : [{ task, leadId: 'archived-lead', workspace: f.dir, updatedAt: 18 }],
+    transcript: async (leadId, taskId) => { assert.deepEqual([leadId, taskId], ['archived-lead', task.id]); return { version: 1, items }; },
+    async deleteTask(leadId, taskId) { deleted.push([leadId, taskId]); },
+  });
+  f.adapters.deleteHistory = async target => {
+    assert.deepEqual(target, { agent: history.agent, cwd: f.dir, nativeId: history.nativeId });
+    f.histories.length = 0;
+  };
+  const q = { scope: 'all' };
+  const id = 'task:' + task.id;
+  assert.ok((await f.service.list(q)).conversations.some(row => row.id === id));
+  const update = (requestId, archived) => f.service.mutate({ op: 'update', requestId, id, archived });
+  await update('archive-task', true);
+  f.services.workspaceRegistry.archivedSessionIds = ['archived-lead'];
+  assert.deepEqual((await f.service.list({ ...q, archived: true })).conversations.map(row => row.id), [id]);
+  assert.deepEqual((await f.service.transcript(id)).items, items);
+
+  const restored = (await update('restore-task', false)).conversation;
+  assert.equal(restored.archived, false);
+  assert.deepEqual((await f.service.list(q)).conversations.map(row => row.id), [restored.id]);
+  assert.deepEqual((await f.service.list({ ...q, archived: true })).conversations, []);
+  assert.deepEqual((await f.service.transcript(id)).items, items);
+  const resumed = (await f.service.mutate({ op: 'resume', requestId: 'resume-restored-task', id })).conversation;
+  assert.equal(resumed.id, id);
+  assert.equal(f.starts.at(-1).nativeId, history.nativeId);
+  assert.deepEqual(f.services.workspaceRegistry.archivedSessionIds, ['archived-lead']);
+  f.terminals.delete(resumed.terminalId);
+
+  await update('archive-again', true);
+  const remove = { op: 'delete', requestId: 'delete-archived-task', id };
+  assert.deepEqual(await f.service.mutate(remove), { version: 1, deleted: true, id });
+  assert.deepEqual(await f.service.mutate(remove), { version: 1, deleted: true, id });
+  assert.deepEqual(deleted, [['archived-lead', task.id]]);
+  assert.deepEqual((await f.service.list({ ...q, archived: true })).conversations, []);
+});
+
+test('canonical deletion stops the live terminal on a late-bound alias before recording success', async t => {
+  const f = await fixture(t);
+  f.services.terminalController.close = async (_owner, id) => f.terminals.delete(id);
+  f.adapters.deleteHistory = async () => { f.histories.length = 0; };
+  const { conversation: first } = await f.service.mutate({ op: 'create', agent: 'codex', cwd: f.dir, requestId: 'first' });
+  const history = { agent: 'codex', nativeId: 'same-native', cwd: f.dir, updatedAt: 17, title: 'Native history' };
+  f.histories.push(history);
+  const [{ id: alias }] = (await f.service.list({ scope: 'all', query: history.title })).conversations;
+  const { conversation: second } = await f.service.mutate({ op: 'resume', id: alias, requestId: 'second' });
+  f.identities.set(f.starts[0].id, history.nativeId);
+  f.terminals.delete(first.terminalId);
+  const [row] = (await f.service.list({ scope: 'all' })).conversations;
+  assert.deepEqual([row.id, row.terminalId], [first.id, second.terminalId]);
+
+  const remove = { op: 'delete', id: row.id, requestId: 'delete-canonical' };
+  const receipt = { version: 1, deleted: true, id: row.id };
+  assert.deepEqual(await f.service.mutate(remove), receipt);
+  assert.equal(f.terminals.has(second.terminalId), false);
+  await f.reopen();
+  assert.deepEqual(await f.service.mutate(remove), receipt);
+  assert.deepEqual((await f.service.list({ scope: 'all' })).conversations, []);
+});
+
+test('canonical deletion retries partial terminal closure and also stops the collaboration PTY', async t => {
+  const f = await fixture(t);
+  f.addSession('lead');
+  const history = { agent: 'codex', nativeId: 'same-native', cwd: f.dir, updatedAt: 17, title: 'Native history' };
+  const task = { id: 'canonical-task', agent: history.agent, cwd: f.dir, sessionId: history.nativeId,
+    title: 'Collaboration task', status: 'running', terminalId: 'task-pty' };
+  const { conversation: first } = await f.service.mutate({ op: 'create', agent: 'codex', cwd: f.dir, requestId: 'first' });
+  f.histories.push(history);
+  const [{ id: alias }] = (await f.service.list({ scope: 'all', query: history.title })).conversations;
+  const { conversation: second } = await f.service.mutate({ op: 'resume', id: alias, requestId: 'second' });
+  f.identities.set(f.starts[0].id, history.nativeId);
+  f.terminals.set(task.terminalId, { id: task.terminalId, owner: 'lead', state: 'running' });
+  let taskDeleted = false;
+  const board = { supported: () => true,
+    conversations: async () => taskDeleted ? [] : [{ task, leadId: 'lead', workspace: f.dir, updatedAt: 18 }],
+    async deleteTask(leadId, taskId) {
+      assert.deepEqual([leadId, taskId], ['lead', task.id]);
+      assert.equal(f.terminals.has(task.terminalId), false);
+      taskDeleted = true;
+    },
+  };
+  await f.reopen(board);
+  assert.equal((await f.service.list({ scope: 'all' })).conversations[0].id, first.id);
+  const closed = [];
+  const attempted = [];
+  f.services.terminalController.close = async (owner, id) => {
+    attempted.push(id);
+    assert.equal(owner.id, f.terminals.get(id)?.owner);
+    if (attempted.length === 2) throw new Error('Fixture close failed');
+    if (attempted.length === 3) {
+      f.terminals.get(id).state = 'closing';
+      return;
+    }
+    f.terminals.delete(id);
+    closed.push(id);
+  };
+  f.adapters.deleteHistory = async () => { assert.equal(f.terminals.size, 0); f.histories.length = 0; };
+  const remove = { op: 'delete', id: first.id, requestId: 'retry-canonical-delete' };
+  await assert.rejects(f.service.mutate(remove), { code: 'conversation-active' });
+  assert.equal(closed.length, 1);
+  assert.equal(f.histories.length, 1);
+  assert.equal(taskDeleted, false);
+  await f.reopen(board);
+  await assert.rejects(f.service.mutate(remove), { code: 'conversation-active' });
+  assert.equal(attempted[1], attempted[2]);
+  assert.equal(f.histories.length, 1);
+  assert.equal(taskDeleted, false);
+  assert.deepEqual(await f.service.mutate(remove), { version: 1, deleted: true, id: first.id });
+  assert.deepEqual(new Set(closed), new Set([first.terminalId, second.terminalId, task.terminalId]));
+  assert.equal(f.terminals.size, 0);
+  assert.equal(taskDeleted, true);
+  assert.deepEqual((await f.service.list({ scope: 'all' })).conversations.map(row => row.id), ['dsh:lead']);
+});
+
+test('late identity keeps previously unassociated archived history visible until its terminal stops', async t => {
+  const f = await fixture(t);
+  const { conversation: created } = await f.service.mutate({ op: 'create', agent: 'codex', cwd: f.dir, requestId: 'create-live' });
+  const h = { agent: 'codex', nativeId: 'late', title: 'New native history', cwd: f.dir, updatedAt: 2 };
+  f.histories.push(h);
+  const q = { cwd: f.dir, agent: 'codex' };
+  const [discovered] = (await f.service.list({ ...q, query: h.title })).conversations;
+  await f.service.mutate({ op: 'update', id: discovered.id, requestId: 'archive-history', archived: true });
+  f.identities.set(f.starts[0].id, h.nativeId);
+
+  const [live] = (await f.service.list(q)).conversations;
+  assert.equal(live.id, created.id);
+  assert.equal(live.archived, false);
+  assert.deepEqual((await f.service.list({ ...q, archived: true })).conversations, []);
+  const resumed = await f.service.mutate({ op: 'resume', id: live.id, requestId: 'attach-live' });
+  assert.equal(resumed.conversation.terminalId, created.terminalId);
+  assert.equal(f.starts.length, 1);
+  await assert.rejects(f.service.mutate({ op: 'resume', id: live.id, requestId: 'cannot-restart', restart: true }),
+    { code: 'conversation-archived' });
+
+  f.terminals.delete(created.terminalId);
+  assert.deepEqual((await f.service.list(q)).conversations, []);
+  assert.equal((await f.service.list({ ...q, archived: true })).conversations[0].id, created.id);
+});
+
 test('keyset pagination retains tied timestamps and binds the cursor to its workspace and search', async t => {
   const f = await fixture(t);
   for (let i = 0; i < 54; ++i) f.addSession('entry-' + i);
@@ -326,6 +618,22 @@ test('keyset pagination retains tied timestamps and binds the cursor to its work
   assert.equal(next.nextCursor, null);
   await assert.rejects(f.service.list({ ...q, query: 'other', cursor: first.nextCursor }), { code: 'invalid-request' });
   await assert.rejects(f.service.list({ ...q, cursor: '%' }), { code: 'invalid-request' });
+});
+
+test('external pins apply before pagination and archive is part of the cursor filter', async t => {
+  const f = await fixture(t);
+  const h = { agent: 'codex', nativeId: 'old', cwd: f.dir, title: 'Old entry', updatedAt: 1 };
+  f.histories.push(h, ...Array.from({ length: 51 }, (_, i) => ({ ...h, nativeId: 'new-' + i, title: 'New entry', updatedAt: 2 })));
+  const q = { agent: 'codex', cwd: f.dir };
+  const [row] = (await f.service.list({ ...q, query: 'Old entry' })).conversations;
+  await f.service.mutate({ op: 'update', id: row.id, requestId: 'pin-old', pinned: true });
+  const first = await f.service.list(q);
+  assert.equal(first.conversations[0].id, row.id);
+  assert.equal(first.conversations[0].pinned, true);
+  const next = await f.service.list({ ...q, cursor: first.nextCursor });
+  assert.equal(new Set([...first.conversations, ...next.conversations].map(r => r.id)).size, 52);
+  assert.equal(next.nextCursor, null);
+  await assert.rejects(f.service.list({ ...q, cursor: first.nextCursor, archived: true }), { code: 'invalid-request' });
 });
 
 test('HTTP entry guards every conversation route and advertises support only on capable hosts', async t => {
@@ -349,7 +657,9 @@ test('HTTP entry guards every conversation route and advertises support only on 
   assert.equal((await (await fetch(path + '/cli', { ...cliRequest, headers: auth })).json()).error.code, 'agent-cli-action-unavailable');
   assert.equal(f.creates.length, 0);
   const get = url => fetch(url, { headers: auth });
-  assert.ok((await (await get(base + 'capabilities')).json()).capabilities.includes('agent-conversations'));
+  const { capabilities } = await (await get(base + 'capabilities')).json();
+  assert.ok(capabilities.includes('agent-conversations'));
+  assert.ok(capabilities.includes('agent-conversation-management'));
   const catalog = await get(path + '/catalog');
   assert.equal(catalog.headers.get('cache-control'), 'no-store');
   assert.ok((await catalog.json()).agents.some(a => a.id === 'dsh' && a.chat));
@@ -365,6 +675,13 @@ test('HTTP entry guards every conversation route and advertises support only on 
   assert.equal(new Date(updatedAt).toISOString(), updatedAt);
   const list = await (await get(path + '?' + new URLSearchParams({ agent: 'dsh', cwd: f.dir }))).json();
   assert.deepEqual(list.conversations, [created.conversation]);
+  const archived = await get(path + '?scope=all&archived=true');
+  assert.deepEqual(await archived.json(), { version: 1, conversations: [], nextCursor: null, archived: true });
+  assert.equal((await get(path + '?archived=wrong')).status, 400);
+  const nativeUpdate = await post(JSON.stringify({ op: 'update', id, requestId: 'no-dsh-update', pinned: true }));
+  assert.equal(nativeUpdate.status, 400);
+  assert.equal((await nativeUpdate.json()).error.code, 'invalid-request');
+  assert.deepEqual(f.creates, [created.conversation.nativeId]);
   assert.deepEqual((await (await get(path + '/transcript?' + new URLSearchParams({ id }))).json()).items,
     [{ id: '1', kind: 'user', title: '', text: 'HTTP test' }]);
   assert.equal((await (await post(JSON.stringify({ op: 'resume', id, requestId: 'resume' }))).json()).conversation.id, id);
@@ -375,4 +692,42 @@ test('HTTP entry guards every conversation route and advertises support only on 
   assert.equal((await (await get(path + '/transcript?id=dsh:missing')).json()).error.code, 'conversation-not-found');
   delete f.services.sessionController;
   assert.equal((await (await get(path)).json()).error.code, 'route-not-found');
+  const unavailable = await (await get(base + 'capabilities')).json();
+  assert.equal(unavailable.capabilities.includes('agent-conversation-management'), false);
+});
+
+test('resume with restart closes the live terminal and spawns a new one; delete removes history and closes PTY', async t => {
+  const f = await fixture(t);
+  let closed = [];
+  f.services.terminalController.close = async (lead, id) => {
+    closed.push({ lead: lead.id, id });
+    f.terminals.delete(id);
+  };
+  let deletedHistory = [];
+  f.adapters.deleteHistory = async args => {
+    deletedHistory.push(args);
+    for (let i = f.histories.length - 1; i >= 0; i--) {
+      if (f.histories[i].nativeId === args.nativeId) f.histories.splice(i, 1);
+    }
+  };
+  const created = (await f.service.mutate({
+    op: 'create', agent: 'codex', cwd: f.dir, surface: 'cli', requestId: 'create-restart',
+  })).conversation;
+  assert.ok(created.terminalId);
+  assert.equal(f.starts.length, 1);
+
+  const restarted = (await f.service.mutate({
+    op: 'resume', id: created.id, surface: 'cli', restart: true, requestId: 'restart-once',
+  })).conversation;
+  assert.equal(restarted.id, created.id);
+  assert.notEqual(restarted.terminalId, created.terminalId);
+  assert.equal(f.starts.length, 2);
+  assert.equal(f.starts[1].restart, true);
+  assert.deepEqual(closed, [{ lead: created.ownerSessionId, id: created.terminalId }]);
+
+  const del = await f.service.mutate({ op: 'delete', id: created.id, requestId: 'delete-once' });
+  assert.equal(del.deleted, true);
+  assert.equal(closed.length, 2);
+  assert.equal(closed[1].id, restarted.terminalId);
+  assert.deepEqual((await f.service.list({ scope: 'all' })).conversations, []);
 });

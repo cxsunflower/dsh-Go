@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
-import { BoardError, identifier, invalid, sessionItems, visibleText } from '../collaboration/engine.js';
+import { BoardError, identifier, invalid, sanitizedText, sessionItems, visibleText } from '../collaboration/engine.js';
 import { samePath } from '../collaboration/pty-transcript.js';
 import { sqlite } from '../collaboration/store.js';
+import { conversationMetadata, metadataSchema } from './metadata.js';
 import { vendors } from './vendors.js';
 
 const ownerPrefix = 'dsh-go-agent-owner-';
@@ -24,6 +25,10 @@ const iso = value => new Date(value).toISOString();
 const clean = value => typeof value === 'string' && value ? visibleText(value) : undefined;
 const dshId = nativeId => 'dsh:' + nativeId;
 const provenance = Symbol('provider identity');
+const active = Symbol('active work');
+const bound = Symbol('terminal binding');
+const taskActive = status => ['pending', 'running', 'starting'].includes(status);
+const graphemes = new Intl.Segmenter('und', { granularity: 'grapheme' });
 const providerOf = ({ profileId, hostId }) => profileId === undefined ? undefined : { profileId, hostId };
 const nativeKey = (agent, cwd, nativeId, provider) => agent + ':' + hash([
   process.platform === 'win32' ? resolve(cwd).toLowerCase() : resolve(cwd), nativeId,
@@ -31,14 +36,39 @@ const nativeKey = (agent, cwd, nativeId, provider) => agent + ':' + hash([
 ]);
 
 function command(input) {
-  if (!input || !['create', 'resume'].includes(input.op) || !identifier(input.requestId)) throw invalid('Expected an operation and request ID');
-  const { op, id, agent, cwd, workspaceId, model, surface = 'chat', prompt, permissionMode } = input;
-  const fields = op === 'create' ? ['agent', 'cwd', 'workspaceId', 'model', 'prompt', 'permissionMode'] : ['id'];
+  if (!input || !['create', 'resume', 'delete', 'update'].includes(input.op) || !identifier(input.requestId)) throw invalid('Expected an operation and request ID');
+  const { op, id, agent, cwd, workspaceId, model, surface = 'chat', prompt, permissionMode, restart } = input;
+  if (op === 'delete') {
+    if (Object.keys(input).some(k => !['op', 'requestId', 'id'].includes(k)) || !identifier(id)) {
+      throw invalid('A conversation ID is required');
+    }
+    return { op, id };
+  }
+  if (op === 'update') {
+    const { title, pinned, archived } = input;
+    if (!identifier(id) || Object.keys(input).some(k => !['op', 'requestId', 'id', 'title', 'pinned', 'archived'].includes(k))
+      || (pinned !== undefined && typeof pinned !== 'boolean') || (archived !== undefined && typeof archived !== 'boolean')
+      || (title === undefined && pinned === undefined && archived === undefined)) throw invalid('Invalid conversation update');
+    if (title !== undefined) {
+      const text = typeof title === 'string' ? title.trim() : '';
+      if (!text || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(text) || !text.isWellFormed()) {
+        throw invalid('A conversation title must contain one line of text');
+      }
+      if (sanitizedText(text) !== text) throw invalid('Remove credentials from the conversation title');
+      let count = 0;
+      for (const _ of graphemes.segment(text)) {
+        if (++count > 80) throw invalid('A conversation title may contain at most 80 characters');
+      }
+      return { op, id, title: text, pinned, archived };
+    }
+    return { op, id, pinned, archived };
+  }
+  const fields = op === 'create' ? ['agent', 'cwd', 'workspaceId', 'model', 'prompt', 'permissionMode'] : ['id', 'restart'];
   if (Object.keys(input).some(k => !['op', 'requestId', 'surface', ...fields].includes(k))
     || !['chat', 'cli'].includes(surface)) throw invalid('Invalid conversation fields or surface');
   if (op === 'resume') {
-    if (!identifier(id)) throw invalid('A conversation ID is required');
-    return { op, id, surface };
+    if (!identifier(id) || (restart !== undefined && typeof restart !== 'boolean')) throw invalid('A conversation ID is required');
+    return { op, id, surface, ...(restart && { restart: true }) };
   }
   if (!identifier(agent) || (workspaceId !== undefined && !identifier(workspaceId))
     || (cwd !== undefined && !validDirectory(cwd)) || (model !== undefined && !identifier(model))
@@ -64,7 +94,9 @@ function openStore(profile) {
   db.exec(`PRAGMA busy_timeout = 3000;
     CREATE TABLE IF NOT EXISTS requests (key TEXT PRIMARY KEY, signature TEXT NOT NULL, id TEXT NOT NULL, done INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS bindings (id TEXT PRIMARY KEY, data TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS vendor_settings (id INTEGER PRIMARY KEY CHECK(id = 1), data TEXT NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS deleted_conversations (id TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS vendor_settings (id INTEGER PRIMARY KEY CHECK(id = 1), data TEXT NOT NULL);
+    ${metadataSchema}`);
   return db;
 }
 
@@ -116,21 +148,25 @@ function historyRow(h) {
   const provider = providerOf(h);
   return { id: nativeKey(agent, cwd, nativeId, provider), [provenance]: provider, agent, nativeId, cwd, title: clean(h.title) ?? agent,
     updatedAt: iso(h.updatedAt), status: h.status ?? 'idle', model: clean(h.model), theme: clean(h.theme),
-    lastMessage: clean(h.lastMessage), canResume: h.canResume !== false };
+    lastMessage: clean(h.lastMessage), canResume: h.canResume !== false, [active]: taskActive(h.status) };
 }
 
-function after(row, at, id) {
-  return row.updatedAt < at || (row.updatedAt === at && row.id > id);
+function compareRows(a, b, archived) {
+  if (!archived && a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? -1 : 1;
+  return a.id === b.id ? 0 : a.id < b.id ? -1 : 1;
 }
 
 export function createAgentConversations(ctx, adapters, board) {
-  let db;
+  let db, metadata;
   let closed = false;
   let tail = Promise.resolve();
   const controller = () => ctx.get('sessionController');
   const supported = () => !closed && !!sqlite() && isAbsolute(ctx.get('profileContext')?.dir ?? '')
     && typeof controller()?.create === 'function' && typeof controller()?.resolveAgent === 'function' && typeof controller()?.list === 'function';
   const store = () => db ??= openStore(ctx.get('profileContext').dir);
+  const records = () => metadata ??= conversationMetadata(store());
+  const canonical = id => records().canonical(id);
   const readSettings = () => {
     const row = store().prepare('SELECT data FROM vendor_settings WHERE id = 1').get();
     return row ? JSON.parse(row.data) : defaults;
@@ -139,11 +175,31 @@ export function createAgentConversations(ctx, adapters, board) {
     const row = store().prepare('SELECT data FROM bindings WHERE id = ?').get(id);
     return row && JSON.parse(row.data);
   };
+  const canonicalBinding = id => {
+    const row = store().prepare(`
+      SELECT bindings.data FROM conversation_ids
+      JOIN bindings ON bindings.id = conversation_ids.alias
+      WHERE conversation_ids.canonical = ?
+      ORDER BY bindings.rowid DESC LIMIT 1
+    `).get(id);
+    return row && JSON.parse(row.data);
+  };
+  const nativeKeyFor = (row, provider) => row.nativeId && nativeKey(row.agent, row.cwd, row.nativeId, provider);
   // Only host-issued handles and placement go to disk. Titles, prompts, previews,
   // adapter settings and transcripts stay with the engine or native CLI.
-  const save = b => store().prepare('INSERT OR REPLACE INTO bindings VALUES (?, ?)').run(b.id, JSON.stringify(b));
-  const terminalLive = (owner, id) => !!id && !!ctx.get('terminalController')?.list(owner)
-    .some(t => t.id === id && t.state === 'running');
+  const save = b => {
+    records().link(b.id, nativeKeyFor(b, providerOf(b)));
+    store().prepare('INSERT OR REPLACE INTO bindings VALUES (?, ?)').run(b.id, JSON.stringify(b));
+  };
+  const terminalState = (owner, id) => {
+    if (!id) return 'closed';
+    const terminal = ctx.get('terminalController');
+    if (!terminal?.list) return 'unknown';
+    const entry = terminal.list(owner).find(t => t.id === id);
+    return entry ? entry.state : 'closed';
+  };
+  const terminalLive = (owner, id) => terminalState(owner, id) === 'running';
+  const terminalActive = state => !['exited', 'closed'].includes(state);
   async function dshCatalog() {
     const catalog = await controller().modelCatalog?.();
     const choices = (catalog?.groups ?? []).flatMap(g => g.models.map(m => ({ provider: g.id, model: m.id })));
@@ -190,10 +246,13 @@ export function createAgentConversations(ctx, adapters, board) {
     if (found.agent?.id !== id || found.agent.dshGoDeleting) throw mismatch();
     return found.agent;
   }
-  async function capture(b, lead, needNative = true) {
-    if (!lead || !b.launchId) return;
+  function verifyBindingOwner(b, lead) {
     if (lead.id !== b.ownerSessionId || lead.dshGoDeleting || !samePath(lead.session.header.cwd, b.cwd)
       || lead.session.header.createdAt !== b.ownerCreatedAt) throw mismatch();
+  }
+  async function capture(b, lead, needNative = true) {
+    if (!lead || !b.launchId) return;
+    verifyBindingOwner(b, lead);
     if (b.nativeId || !needNative) return;
     const result = await adapters.identity({ lead, id: b.launchId, agent: b.agent, cwd: b.cwd, ...providerOf(b) });
     const nativeId = typeof result === 'string' ? result : result?.nativeId;
@@ -204,22 +263,33 @@ export function createAgentConversations(ctx, adapters, board) {
     }
   }
   function boundRow(b, history) {
-    const live = terminalLive(b.ownerSessionId, b.terminalId);
+    const state = terminalState(b.ownerSessionId, b.terminalId);
+    const live = state === 'running';
     return { ...history, id: b.id, agent: b.agent, cwd: b.cwd, nativeId: b.nativeId, ownerSessionId: b.ownerSessionId,
       terminalId: live ? b.terminalId : undefined, model: b.model ?? history?.model, theme: b.theme ?? history?.theme, title: history?.title ?? b.agent,
       leadId: b.leadId ?? history?.leadId, taskId: b.taskId ?? history?.taskId, [provenance]: providerOf(b),
-      status: live ? 'running' : 'idle', updatedAt: history && history.updatedAt > b.updatedAt ? history.updatedAt : b.updatedAt,
-      canResume: live || !!b.nativeId };
+      status: terminalActive(state) ? 'running' : 'idle', updatedAt: history && history.updatedAt > b.updatedAt ? history.updatedAt : b.updatedAt,
+      canResume: live || !!b.nativeId, [active]: terminalActive(state), [bound]: b };
   }
-  async function discover({ agent, cwd }, wanted) {
+  function present(row) {
+    const id = row.agent === 'dsh' ? row.id : canonical(row.id);
+    const saved = row.agent === 'dsh' ? {} : records().read(id);
+    // A separately discovered history row can be archived before its exact
+    // relationship to a live terminal is known. Keep that work visible.
+    const archived = saved.archived === 1 && !row[active];
+    return { ...row, id, title: saved.title ?? row.title, customTitle: saved.title, pinned: saved.pinned === 1,
+      archived, canResume: row.canResume && (saved.archived !== 1 || !!row.terminalId) };
+  }
+  async function discover({ agent, cwd, taskOnly, includeArchivedLeads, deletion }, wanted) {
     const rows = new Map();
-    let canonical = wanted;
-    const taskOnly = wanted?.startsWith('task:');
-    const archived = new Set(ctx.get('workspaceRegistry')?.archivedSessionIds);
+    const archivedSessions = new Set(ctx.get('workspaceRegistry')?.archivedSessionIds);
+    const deleted = new Set(store().prepare('SELECT id FROM deleted_conversations').all().map(r => r.id));
+    const histories = new Map(), bindings = [], tasks = [];
     if (!taskOnly && (!agent || agent === 'dsh')) {
       const { items } = await controller().list({}, signal());
       for (const s of items) {
-        if (s.sessionId.startsWith(ownerPrefix) || archived.has(s.sessionId) || !s.cwd || (cwd && !samePath(cwd, s.cwd))) continue;
+        if (s.sessionId.startsWith(ownerPrefix) || archivedSessions.has(s.sessionId) || deleted.has(dshId(s.sessionId))
+          || !s.cwd || (cwd && !samePath(cwd, s.cwd))) continue;
         const row = dshRow(s);
         rows.set(row.id, row);
       }
@@ -228,12 +298,12 @@ export function createAgentConversations(ctx, adapters, board) {
       for (const h of await adapters.history({ agent, cwd })) {
         if ((agent && agent !== h.agent) || (cwd && !samePath(cwd, h.cwd))) continue;
         const row = historyRow(h);
-        if (row) rows.set(row.id, row);
+        if (row && !deleted.has(row.id)) histories.set(row.id, row);
       }
       let coldOwners;
       for (const { data } of store().prepare('SELECT data FROM bindings').all()) {
         const b = JSON.parse(data);
-        if ((agent && agent !== b.agent) || (cwd && !samePath(cwd, b.cwd))) continue;
+        if (deleted.has(b.id) || (agent && agent !== b.agent) || (cwd && !samePath(cwd, b.cwd))) continue;
         let owner = ctx.get('agents')?.get(b.ownerSessionId);
         if (!owner && b.ownerCreatedAt !== undefined) {
           // The identity adapter consumes only the verified owner ID and header.
@@ -245,47 +315,74 @@ export function createAgentConversations(ctx, adapters, board) {
         }
         if (owner && b.ownerCreatedAt !== undefined && owner.session.header.createdAt !== b.ownerCreatedAt) continue;
         await capture(b, owner);
-        const key = b.nativeId && nativeKey(b.agent, b.cwd, b.nativeId, providerOf(b));
-        if (key === wanted) canonical = b.id;
-        const row = boundRow(b, rows.get(key));
-        rows.delete(key);
-        rows.set(row.id, row);
+        const key = nativeKeyFor(b, providerOf(b));
+        if (key && deleted.has(key)) continue;
+        records().link(b.id, key);
+        bindings.push({ b, key });
       }
     }
     if (board?.supported()) {
       for (const { task, workspace: root, leadId, updatedAt } of await board.conversations()) {
-        if ((agent && task.agent !== agent) || archived.has(leadId)) continue;
+        if (agent && task.agent !== agent) continue;
         const provider = providerOf(task);
-        const key = task.sessionId && (task.agent === 'dsh' ? dshId(task.sessionId) : nativeKey(task.agent, task.cwd, task.sessionId, provider));
         if (cwd && !samePath(root, cwd) && !samePath(task.cwd, cwd)) continue;
+        const key = task.sessionId && (task.agent === 'dsh' ? dshId(task.sessionId) : nativeKey(task.agent, task.cwd, task.sessionId, provider));
         const id = task.agent === 'dsh' && key ? key : 'task:' + task.id;
-        if (key === wanted) canonical = id;
-        if (rows.has(id) && id !== key) {
+        if (deleted.has(id) || (key && deleted.has(key))) {
+          histories.delete(key);
           rows.delete(key);
           continue;
         }
-        const live = terminalLive(leadId, task.terminalId);
-        let native = rows.get(key);
-        if (!native && taskOnly && id === wanted && !live && key && task.agent !== 'dsh') {
-          const matches = (await adapters.history({ agent: task.agent, cwd: task.cwd, nativeId: task.sessionId }))
-            .map(historyRow).filter(row => row?.id === key);
-          if (matches.length === 1) native = matches[0];
-        }
-        rows.delete(key);
-        rows.set(id, { ...native, id, agent: task.agent, title: clean(task.title), cwd: task.cwd, status: task.status,
-          updatedAt: iso(Math.max(updatedAt, native ? Date.parse(native.updatedAt) : 0)), nativeId: task.sessionId, ownerSessionId: task.agent === 'dsh' ? task.sessionId : leadId,
-          leadId, taskId: task.id, [provenance]: provider, terminalId: live ? task.terminalId : undefined, lastMessage: clean(task.result),
-          canResume: live || (task.agent !== 'dsh' && native?.canResume === true) });
+        // An explicit external archive or restore takes precedence over the
+        // Lead's archive state. Native sessions still follow the registry.
+        if (archivedSessions.has(leadId) && (task.agent === 'dsh' || (!includeArchivedLeads
+          && records().read(canonical(id)).archived === undefined
+          && (!key || records().read(canonical(key)).archived === undefined)))) continue;
+        if (task.agent !== 'dsh') records().link(id, key);
+        tasks.push({ task, leadId, root, updatedAt, id, key, provider });
       }
     }
+    function add(row) {
+      const id = row.agent === 'dsh' ? row.id : canonical(row.id);
+      if (deleted.has(id)) return;
+      const prior = rows.get(id);
+      const keepPrior = (prior?.terminalId && !row.terminalId) || (prior?.[active] && !row[active]);
+      const primary = keepPrior ? prior : row;
+      const other = keepPrior ? row : prior;
+      rows.set(id, { ...primary, id, leadId: primary.leadId ?? other?.leadId,
+        taskId: primary.taskId ?? other?.taskId,
+        updatedAt: other && other.updatedAt > primary.updatedAt ? other.updatedAt : primary.updatedAt,
+        [active]: primary[active] || other?.[active] });
+    }
+    for (const row of histories.values()) add(row);
+    for (const { task, leadId, root, updatedAt, id, key, provider } of tasks) {
+      const state = terminalState(leadId, task.terminalId);
+      const live = state === 'running';
+      const native = histories.get(key) ?? (task.agent === 'dsh' ? rows.get(key) : undefined);
+      add({ ...native, id, agent: task.agent, title: clean(task.title), cwd: task.cwd ?? root, status: task.status,
+        updatedAt: iso(updatedAt), nativeId: task.sessionId, ownerSessionId: task.agent === 'dsh' ? task.sessionId : leadId,
+        leadId, taskId: task.id, [provenance]: provider, terminalId: live ? task.terminalId : undefined,
+        lastMessage: clean(task.result) ?? native?.lastMessage,
+        canResume: live || (task.agent !== 'dsh' && native?.canResume === true),
+        [active]: taskActive(task.status) || terminalActive(state) });
+    }
+    for (const { b, key } of bindings) add(boundRow(b, histories.get(key) ?? rows.get(canonical(b.id))));
+    // A task handle is usable only while its verified task or standalone
+    // binding can still be found. Do not revive a task of a replaced Lead.
+    for (const [id, row] of rows) {
+      if (id.startsWith('task:') && !row.taskId) rows.delete(id);
+    }
     if (!wanted) return [...rows.values()];
-    const row = rows.get(canonical);
-    if (!row) throw missing();
-    return row;
+    const row = rows.get(canonical(wanted));
+    if (!row || (wanted.startsWith('task:') && !row.taskId)) throw missing();
+    return deletion ? { row, tasks: tasks.filter(task => canonical(task.id) === row.id) } : row;
   }
-  async function lookup(id) {
+  async function lookup(id, { sources = false, transcript = false, includeArchivedLeads = false, deletion = false } = {}) {
     if (!identifier(id)) throw invalid('A conversation ID is required');
-    const binding = bindingFor(id);
+    const resolved = canonical(id);
+    const deleted = store().prepare('SELECT 1 FROM deleted_conversations WHERE id IN (?, ?)').get(id, resolved);
+    if (deleted) throw missing();
+    const binding = !sources && !deletion && (bindingFor(resolved) ?? canonicalBinding(resolved));
     if (binding) {
       // The transcript poll only needs one owner and one native store, even
       // immediately after restart when the delayed identity was not captured yet.
@@ -293,33 +390,45 @@ export function createAgentConversations(ctx, adapters, board) {
         const lead = ctx.get('agents')?.get(binding.ownerSessionId) ?? await resolveSession(binding.ownerSessionId);
         await capture(binding, lead);
       }
-      return boundRow(binding);
+      return { ...boundRow(binding), id: canonical(binding.id) };
     }
     const prefix = id.split(':', 1)[0];
-    return discover({ agent: prefix === 'task' ? undefined : prefix }, id);
+    return discover({
+      agent: prefix === 'task' ? undefined : prefix,
+      taskOnly: transcript && prefix === 'task',
+      includeArchivedLeads,
+      deletion,
+    }, id);
   }
-  async function list({ scope = 'workspace', cwd, agent, query, cursor } = {}) {
+  async function list({ scope = 'workspace', cwd, agent, query, cursor, archived = false } = {}) {
     if (!['workspace', 'all'].includes(scope) || (cwd !== undefined && !validDirectory(cwd))) throw invalid('Invalid workspace scope');
+    if (![true, false, 'true', 'false'].includes(archived)) throw invalid('Invalid archived filter');
+    archived = archived === true || archived === 'true';
     cwd = scope === 'workspace' ? cwd ?? process.cwd() : undefined;
-    const filter = hash([cwd, agent, query]);
+    const filter = hash(archived ? [cwd, agent, query, archived] : [cwd, agent, query]);
     let boundary;
     if (cursor !== undefined) {
-      try { boundary = JSON.parse(Buffer.from(cursor, 'base64url')); } catch { throw invalid('Invalid history cursor'); }
-      if (!Array.isArray(boundary) || boundary[0] !== filter || typeof boundary[1] !== 'string' || !identifier(boundary[2])) throw invalid('Invalid history cursor');
+      let decoded;
+      try { decoded = JSON.parse(Buffer.from(cursor, 'base64url')); } catch { throw invalid('Invalid history cursor'); }
+      if (!Array.isArray(decoded) || decoded[0] !== filter || typeof decoded[1] !== 'string' || !identifier(decoded[2])
+        || (decoded.length !== 3 && (decoded.length !== 4 || typeof decoded[3] !== 'boolean'))) throw invalid('Invalid history cursor');
+      boundary = { updatedAt: decoded[1], id: decoded[2], pinned: decoded[3] ?? false };
     }
     const needle = query?.toLowerCase();
-    const matches = (await discover({ cwd, agent })).filter(row => (!needle || [row.title, row.lastMessage, row.agent, row.cwd]
-      .some(v => v?.toLowerCase().includes(needle))) && (!boundary || after(row, boundary[1], boundary[2])));
-    matches.sort((a, b) => after(a, b.updatedAt, b.id) ? 1 : -1);
+    const matches = (await discover({ cwd, agent, includeArchivedLeads: archived })).map(present)
+      .filter(row => row.archived === archived && (!needle || [row.title, row.lastMessage, row.agent, row.cwd]
+        .some(v => v?.toLowerCase().includes(needle))) && (!boundary || compareRows(row, boundary, archived) > 0));
+    matches.sort((a, b) => compareRows(a, b, archived));
     const conversations = matches.slice(0, pageSize);
+    records().remember(...conversations.filter(row => row.agent !== 'dsh').map(row => row.id));
     const last = conversations.at(-1);
-    const nextCursor = matches.length > pageSize ? Buffer.from(JSON.stringify([filter, last.updatedAt, last.id])).toString('base64url') : null;
-    return { version: 1, conversations, nextCursor };
+    const nextCursor = matches.length > pageSize ? Buffer.from(JSON.stringify([filter, last.updatedAt, last.id, last.pinned])).toString('base64url') : null;
+    return { version: 1, conversations, nextCursor, ...(archived && { archived }) };
   }
   async function transcript(id) {
-    const row = await lookup(id);
+    const row = await lookup(id, { transcript: true });
     let items;
-    if (row.taskId && !bindingFor(row.id)) return board.transcript(row.leadId, row.taskId);
+    if (row.taskId && !row[bound]) return board.transcript(row.leadId, row.taskId);
     if (row.agent === 'dsh') {
       const view = await ctx.get('sessionQuery').observeSession(row.nativeId, { projectionMode: 'none' });
       try {
@@ -334,27 +443,121 @@ export function createAgentConversations(ctx, adapters, board) {
     }
     return { version: 1, items };
   }
+  async function stopForDeletion(ownerId, terminalId, binding) {
+    if (!terminalActive(terminalState(ownerId, terminalId))) return;
+    const refusal = () => new BoardError(409, 'conversation-active', 'A conversation terminal could not be stopped');
+    try {
+      const owner = await resolveSession(ownerId);
+      if (binding) verifyBindingOwner(binding, owner);
+      await ctx.get('terminalController')?.close?.(owner, terminalId);
+    } catch {
+      throw refusal();
+    }
+    if (terminalActive(terminalState(ownerId, terminalId))) throw refusal();
+  }
   async function mutate(input) {
     const op = command(input);
     const key = hash(input.requestId);
     const signature = hash(op);
     const db = store();
-    const receipt = db.prepare('SELECT * FROM requests WHERE key = ?').get(key);
-    if (receipt && receipt.signature !== signature) throw new BoardError(409, 'request-conflict', 'Request ID already identifies another operation');
-    const id = receipt?.id ?? op.id ?? op.agent + ':' + randomUUID();
-    if (receipt?.done) return { version: 1, conversation: { ...await lookup(id), id } };
-    const finish = row => {
-      db.prepare('UPDATE requests SET done = 1 WHERE key = ?').run(key);
-      return { version: 1, conversation: { ...row, id } };
+    const findReceipt = () => {
+      const receipt = db.prepare('SELECT * FROM requests WHERE key = ?').get(key);
+      if (receipt && receipt.signature !== signature) throw new BoardError(409, 'request-conflict', 'Request ID already identifies another operation');
+      return receipt;
     };
-    let row = op.op === 'resume' ? await lookup(id) : undefined;
-    const prior = receipt && bindingFor(row?.id ?? id);
+    const receipt = findReceipt();
+    const id = receipt?.id ?? op.id ?? op.agent + ':' + randomUUID();
+    if (op.op === 'update') {
+      const nativeSession = () => invalid('Use the native session API for DSH conversations');
+      if (id.startsWith('dsh:')) throw nativeSession();
+      const row = await lookup(id, { sources: true, includeArchivedLeads: true });
+      if (row.agent === 'dsh') throw nativeSession();
+      if (!receipt?.done) {
+        if (op.archived && row[active]) throw new BoardError(409, 'conversation-active', 'Stop active work before archiving this conversation');
+        records().remember(row.id);
+        records().transaction(() => {
+          if (findReceipt()) return;
+          const target = canonical(row.id);
+          const { lastInsertRowid } = db.prepare('INSERT INTO requests (key, signature, id, done) VALUES (?, ?, ?, 1)')
+            .run(key, signature, target);
+          records().write(target, op, lastInsertRowid);
+        });
+      }
+      return { version: 1, conversation: present(row) };
+    }
+    if (op.op === 'delete') {
+      if (receipt?.done) return { version: 1, deleted: true, id };
+      let target;
+      try {
+        target = await lookup(id, { deletion: true, includeArchivedLeads: true });
+      } catch (error) {
+        if (!(error instanceof BoardError && error.code === 'conversation-not-found')) throw error;
+        const binding = bindingFor(id) ?? canonicalBinding(canonical(id));
+        if (!binding && !receipt) throw error;
+        target = { row: binding && boundRow(binding), tasks: [] };
+      }
+      const { row, tasks } = target;
+      const canonicalId = canonical(row?.id ?? id);
+      const nKey = row?.agent === 'dsh' && row.nativeId ? dshId(row.nativeId) : row && nativeKeyFor(row, row[provenance]);
+      const bindings = db.prepare('SELECT data FROM bindings').all().map(({ data }) => JSON.parse(data))
+        .filter(b => canonical(b.id) === canonicalId || (row?.agent !== 'dsh' && nKey && nativeKeyFor(b, providerOf(b)) === nKey));
+      if (!receipt) db.prepare('INSERT INTO requests (key, signature, id) VALUES (?, ?, ?)').run(key, signature, id);
+      // Keep bindings, history and the pending receipt available on failure.
+      // A retry skips terminals that were already stopped by the first attempt.
+      for (const b of bindings) await stopForDeletion(b.ownerSessionId, b.terminalId, b);
+      for (const { task, leadId } of tasks) await stopForDeletion(leadId, task.terminalId);
+      if (nKey && row.agent !== 'dsh') {
+        await adapters.deleteHistory?.({ agent: row.agent, nativeId: row.nativeId, cwd: row.cwd, ...row[provenance] });
+      }
+      for (const { task, leadId } of tasks) await board.deleteTask?.(leadId, task.id);
+      records().transaction(() => {
+        const markDeleted = db.prepare('INSERT OR IGNORE INTO deleted_conversations VALUES (?)');
+        for (const removed of new Set([id, canonicalId, nKey, ...bindings.map(b => b.id)])) {
+          if (removed) markDeleted.run(removed);
+        }
+        const removeBinding = db.prepare('DELETE FROM bindings WHERE id = ?');
+        for (const b of bindings) removeBinding.run(b.id);
+        records().clear(canonicalId);
+        db.prepare('UPDATE requests SET done = 1 WHERE key = ?').run(key);
+      });
+      return { version: 1, deleted: true, id };
+    }
+    const resume = op.op === 'resume';
+    let row = resume || receipt?.done ? await lookup(id, { sources: resume }) : undefined;
+    const response = row => {
+      const conversation = present(row);
+      if (conversation.agent !== 'dsh') records().remember(conversation.id);
+      // A legacy resume caller expects the ID it supplied, even for an alias.
+      return { version: 1, conversation: op.op === 'resume' ? { ...conversation, id } : conversation };
+    };
+    if ((resume || (receipt && !receipt.done)) && records().read(canonical(row?.id ?? id)).archived === 1) {
+      // A late identity match can leave an archived record with a live PTY.
+      // Return that attachment directly so a concurrent exit cannot start a new one.
+      if (!resume || op.restart || !terminalLive(row.ownerSessionId, row.terminalId)) {
+        throw new BoardError(409, 'conversation-archived', 'Restore this conversation before resuming');
+      }
+      if (!receipt) db.prepare('INSERT INTO requests (key, signature, id, done) VALUES (?, ?, ?, 1)').run(key, signature, id);
+      else if (!receipt.done) db.prepare('UPDATE requests SET done = 1 WHERE key = ?').run(key);
+      return response(row);
+    }
+    if (receipt?.done) return response(row);
+    const finish = row => {
+      db.prepare('DELETE FROM deleted_conversations WHERE id = ?').run(id);
+      if (row.id) db.prepare('DELETE FROM deleted_conversations WHERE id = ?').run(row.id);
+      if (row.nativeId && row.cwd) {
+        const nKey = row.agent === 'dsh' ? dshId(row.nativeId) : nativeKey(row.agent, row.cwd, row.nativeId, row[provenance]);
+        db.prepare('DELETE FROM deleted_conversations WHERE id = ?').run(nKey);
+      }
+      db.prepare('UPDATE requests SET done = 1 WHERE key = ?').run(key);
+      return response(row);
+    };
+    const prior = receipt && (row?.[bound] ?? bindingFor(id));
     if (prior?.launchId && (prior.launchRequest === key || op.op === 'create')) {
       // Reconcile an interrupted allocation before probing installed programs.
       // A live PTY remains attachable even if the executable has since been removed.
       const live = terminalLive(prior.ownerSessionId, prior.terminalId);
       await capture(prior, await resolveSession(prior.ownerSessionId), !live);
-      if (!live && !prior.nativeId) throw unavailable();
+      if (!live && !prior.nativeId && !op.restart) throw unavailable();
       return finish(boundRow(prior));
     }
     const agent = row?.agent ?? op.agent;
@@ -366,13 +569,13 @@ export function createAgentConversations(ctx, adapters, board) {
       || (op.op === 'create' && !(preference?.enabled ?? defaultEnabled(available)))) throw catalogUnavailable();
     if (op.model && !available.models.includes(op.model)) throw invalid('Unknown model for this agent');
     const mode = op.op === 'create' ? op.permissionMode ?? preference?.permissionMode
-      : bindingFor(row?.id ?? id)?.permissionMode;
+      : row?.[bound]?.permissionMode;
     if (mode !== undefined && !available.permissionModes?.includes(mode)) throw modeUnsupported();
     const provider = await adapters.profileIdentity?.(agent);
     if (row?.[provenance] && !row.terminalId && (row[provenance].profileId !== provider?.profileId
       || row[provenance].hostId !== provider?.hostId)) throw unavailable();
     if (!receipt) db.prepare('INSERT INTO requests (key, signature, id) VALUES (?, ?, ?)').run(key, signature, id);
-    if ((row?.taskId && row.terminalId) || (row?.agent === 'dsh' && row.leadId)) {
+    if (((row?.taskId && row.terminalId) && !op.restart) || (row?.agent === 'dsh' && row.leadId)) {
       if (!row.canResume) throw unavailable();
     } else if (agent === 'dsh') {
       const nativeId = id.slice(4);
@@ -391,7 +594,14 @@ export function createAgentConversations(ctx, adapters, board) {
       if (op.prompt) await controller().prompt({ sessionId: nativeId, requestId: key, content: [{ type: 'text', text: op.prompt }] }, signal());
       row = await lookup(id);
     } else {
-      let b = bindingFor(row?.id ?? id);
+      if (op.restart && row?.taskId && row.terminalId && !row[bound]) {
+        const taskOwnerId = row.ownerSessionId ?? row.leadId;
+        if (taskOwnerId && terminalLive(taskOwnerId, row.terminalId)) {
+          const taskLead = ctx.get('agents')?.get(taskOwnerId) ?? await resolveSession(taskOwnerId).catch(() => null);
+          if (taskLead) await ctx.get('terminalController')?.close?.(taskLead, row.terminalId).catch(() => {});
+        }
+      }
+      let b = row?.[bound] ?? bindingFor(id);
       if (!b) {
         if (row && !row.canResume) throw unavailable();
         b = { id: row?.id ?? id, cwd, agent, model: op.model ?? row?.model ?? available.model, theme: available.theme,
@@ -404,14 +614,23 @@ export function createAgentConversations(ctx, adapters, board) {
       const lead = await resolveSession(b.ownerSessionId, b.ownerCreatedAt === undefined && { cwd });
       if (!samePath(cwd, lead.session.header.cwd) || (b.ownerCreatedAt !== undefined && b.ownerCreatedAt !== lead.session.header.createdAt)) throw mismatch();
       await capture(b, lead);
-      if (!terminalLive(b.ownerSessionId, b.terminalId)) {
+      let state = terminalState(b.ownerSessionId, b.terminalId);
+      if (op.restart && terminalActive(state)) {
+        await ctx.get('terminalController')?.close?.(lead, b.terminalId);
+        await capture(b, lead, false);
+        state = terminalState(b.ownerSessionId, b.terminalId);
+      }
+      if (terminalActive(state) && (state !== 'running' || op.restart)) {
+        throw new BoardError(409, 'conversation-active', 'The previous terminal has not stopped');
+      }
+      if (state !== 'running') {
         // A lost first-launch reply cannot justify starting a second, unrelated native conversation.
-        if (!b.nativeId && (b.launchId || op.op === 'resume')) throw unavailable();
+        if (!b.nativeId && !op.restart && (b.launchId || op.op === 'resume')) throw unavailable();
         b.ownerCreatedAt = lead.session.header.createdAt;
         b.launchRequest = key;
         b.launchId = randomUUID();
         const launch = { lead, id: b.launchId, agent, cwd, model: b.model, nativeId: b.nativeId, prompt: op.prompt,
-          permissionMode: mode, ...providerOf(b) };
+          permissionMode: mode, ...(op.restart && { restart: true }), ...providerOf(b) };
         b.terminalId = adapters.terminalId?.(launch);
         save(b);
         let started;
@@ -425,9 +644,10 @@ export function createAgentConversations(ctx, adapters, board) {
           throw error;
         }
         if (!identifier(started?.terminalId) || (b.terminalId && started.terminalId !== b.terminalId)
-          || (b.nativeId && started.nativeId && b.nativeId !== started.nativeId)) throw mismatch();
+          || (!op.restart && b.nativeId && started.nativeId && b.nativeId !== started.nativeId)) throw mismatch();
         b.terminalId = started.terminalId;
-        b.nativeId ??= started.nativeId;
+        if (op.restart) b.nativeId = started.nativeId;
+        else b.nativeId ??= started.nativeId;
         b.updatedAt = iso(Date.now());
         save(b);
       }

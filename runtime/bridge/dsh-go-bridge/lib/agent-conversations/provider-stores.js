@@ -1,7 +1,8 @@
-import { readdir } from 'node:fs/promises';
-import { isAbsolute, join, win32 } from 'node:path';
+import { readdir, rm } from 'node:fs/promises';
+import { isAbsolute, join, relative, sep, toNamespacedPath, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BoardError } from '../collaboration/engine.js';
+import { sqlite } from '../collaboration/store.js';
 import { agyRow, claudeRow, firstNativeRow, missing, nativePath, openCodexRoot, openNative,
   queryFile, readCodexRoot, recentRows, samePath, validId } from '../collaboration/pty-transcript.js';
 
@@ -149,5 +150,88 @@ export async function providerSessions(agent, profile, options) {
     }));
   } catch {
     throw new BoardError(503, 'history-unavailable', 'The native conversation store could not be read');
+  }
+}
+
+export async function deleteProviderSession(agent, profile, { cwd, nativeId }) {
+  if (!validId(nativeId)) return;
+  try {
+    if (agent === 'claude') {
+      for (const dir of await children(profile.root, ['projects'])) {
+        if (!dir.isDirectory() || (cwd && !projectMatches(dir.name, cwd, profile.project))) continue;
+        const parts = ['projects', dir.name];
+        let matched = false;
+        let handle;
+        try {
+          handle = await openNative(profile.root, [...parts, nativeId + '.jsonl']);
+          if (!handle) continue;
+          const first = await firstNativeRow(handle, r => r.sessionId === nativeId && !r.isSidechain && !r.isMeta
+            && ['user', 'assistant'].includes(r.type) && workspacePath(r.cwd) && r);
+          const project = workspacePath(first?.cwd);
+          matched = !first || (!!project && projectMatches(dir.name, project, profile.project) && (!cwd || samePath(cwd, project)));
+        } catch (error) {
+          if (!missing(error)) throw error;
+        } finally {
+          await handle?.close();
+        }
+        if (matched) {
+          const file = await nativePath(profile.root, [...parts, nativeId + '.jsonl']).catch(() => undefined);
+          if (file) await rm(file, { force: true }).catch(() => {});
+          const subdir = await nativePath(profile.root, [...parts, nativeId]).catch(() => undefined);
+          if (subdir) await rm(subdir, { recursive: true, force: true }).catch(() => {});
+        }
+      }
+      return;
+    }
+    if (agent === 'codex') {
+      const dbPath = await nativePath(profile.dbDir, ['state_5.sqlite']).catch(() => undefined);
+      if (!dbPath || !sqlite()) return;
+      const db = new (sqlite().DatabaseSync)(dbPath);
+      try {
+        db.exec('PRAGMA busy_timeout = 3000;');
+        const threads = db.prepare('SELECT id, cwd, rollout_path, source FROM threads WHERE id = ?').all(nativeId);
+        const remove = db.prepare('DELETE FROM threads WHERE id = ? AND cwd = ? AND rollout_path = ? AND source IS ?');
+        for (const thread of threads) {
+          const project = workspacePath(thread.cwd);
+          if (!project || (cwd && !samePath(cwd, project))) continue;
+          const root = await openCodexRoot(profile.root, thread, project).catch(() => undefined);
+          if (!root) continue;
+          await root.handle.close();
+          const rollout = thread.rollout_path + (root.compressed ? '.zst' : '');
+          const parts = relative(toNamespacedPath(profile.root), toNamespacedPath(rollout)).split(sep);
+          const path = await nativePath(profile.root, parts);
+          if (!path) continue;
+          await rm(path, { force: true });
+          remove.run(thread.id, thread.cwd, thread.rollout_path, thread.source);
+        }
+      } finally {
+        db.close();
+      }
+      return;
+    }
+    if (agent === 'antigravity') {
+      const dbPath = await nativePath(profile.root, ['conversation_summaries.db']).catch(() => undefined);
+      if (dbPath && sqlite()) {
+        let db;
+        try {
+          db = new (sqlite().DatabaseSync)(dbPath);
+          db.exec('PRAGMA busy_timeout = 3000;');
+          const rows = db.prepare('SELECT conversation_id, workspace_uris FROM conversation_summaries WHERE conversation_id = ?').all(nativeId);
+          for (const row of rows) {
+            const project = agyWorkspace(row.workspace_uris);
+            if (cwd && project && !samePath(cwd, project)) continue;
+            db.prepare('DELETE FROM conversation_summaries WHERE conversation_id = ?').run(nativeId);
+          }
+        } finally {
+          db?.close();
+        }
+      }
+      const convDb = await nativePath(profile.root, ['conversations', nativeId + '.db']).catch(() => undefined);
+      if (convDb) await rm(convDb, { force: true }).catch(() => {});
+      const brainDir = await nativePath(profile.root, ['brain', nativeId]).catch(() => undefined);
+      if (brainDir) await rm(brainDir, { recursive: true, force: true }).catch(() => {});
+    }
+  } catch {
+    // Best-effort native file cleanup; SQLite tombstone in conversations.sqlite remains authoritative.
   }
 }
