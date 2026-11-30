@@ -21,22 +21,24 @@ const overlaps = (a, b) => inside(a, b) || inside(b, a);
 
 function command(input) {
   if (!input || typeof input !== 'object' || !identifier(input.requestId)) throw invalid('A request ID is required');
-  const { action, title, description, agent, write = false, blockedBy = [], sourceTaskId, taskId } = input;
-  const keys = action === 'create' ? ['title', 'description', 'agent', 'write', 'blockedBy', 'sourceTaskId'] : ['taskId'];
+  const { action, title, description, agent, write = false, blockedBy = [], sourceTaskId, taskId, language } = input;
+  const keys = action === 'create' ? ['title', 'description', 'agent', 'write', 'blockedBy', 'sourceTaskId', 'language'] : ['taskId'];
   if (Object.keys(input).some(k => !['leadId', 'requestId', 'action', ...keys].includes(k))) throw invalid('Unexpected task field');
   if (action === 'complete' || action === 'cancel') {
     if (!identifier(taskId)) throw invalid('A task ID is required');
     return { action, taskId };
   }
   if (action !== 'create' || !identifier(title) || typeof description !== 'string' || description.includes('\0') || description.length > 32768
-    || !agents.includes(agent) || typeof write !== 'boolean' || !Array.isArray(blockedBy) || !blockedBy.every(identifier)) {
+    || !agents.includes(agent) || typeof write !== 'boolean' || !Array.isArray(blockedBy) || !blockedBy.every(identifier)
+    || (language !== undefined && !['zh', 'en'].includes(language))) {
     throw invalid('Invalid task action, title, description, agent, write flag or dependencies');
   }
   if (visibleText(title) !== title || visibleText(description) !== description) throw invalid('Remove credentials from the task before submitting it');
   if (sourceTaskId !== undefined && (!identifier(sourceTaskId) || write)) throw invalid('Only a review can bind a source task');
   const dependencies = new Set(blockedBy);
   if (sourceTaskId !== undefined) dependencies.add(sourceTaskId);
-  return { action, title, description, agent, write, blockedBy: [...dependencies].sort(), ...(sourceTaskId && { sourceTaskId }) };
+  return { action, title, description, agent, write, blockedBy: [...dependencies].sort(), ...(sourceTaskId && { sourceTaskId }),
+    ...(language && { language }) };
 }
 
 export function createCollaborationBoard(ctx, execution = createCollaborationExecution(ctx), vendorEnabled = () => true) {
@@ -312,6 +314,7 @@ export function createCollaborationBoard(ctx, execution = createCollaborationExe
   }
   return {
     supported,
+    workers: () => enqueue(async () => ({ version: 1, agents: await available() })),
     // Discovery must not activate a cold Lead, dispatch pending tasks or deliver notices.
     conversations() {
       return enqueue(async () => {
@@ -342,6 +345,15 @@ export function createCollaborationBoard(ctx, execution = createCollaborationExe
     },
     transcript(id, taskId, caller) {
       return withLead(id, caller, async (lead, owner) => ({ version: 1, items: await items(lead, taskFor(owner, taskId)) }));
+    },
+    deleteTask(id, taskId) {
+      return withLead(id, undefined, async (lead, owner) => {
+        const task = store.get(owner, taskId);
+        if (!task) return;
+        observed.delete(task.id);
+        if (task.status === 'running') await stop(lead, task).catch(() => {});
+        store.remove?.(owner, task.id);
+      });
     },
     cleanupPreview(id, caller) {
       return withLead(id, caller, async (lead, owner) => {

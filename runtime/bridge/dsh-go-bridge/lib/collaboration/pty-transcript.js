@@ -34,12 +34,26 @@ export async function readIdentity(file) {
   }
 }
 
-// Expose visible conversation text and tool names. Never serialize a provider
-// message wholesale: it may contain authentication, reasoning, or tool output.
+// Expose visible conversation text, tool names, and explicitly documented
+// user-facing reasoning summaries only. Never serialize a provider message
+// wholesale or expose raw thinking, encrypted reasoning, auth, or tool output.
 const display = value => typeof value === 'string' ? visibleText(value) : '';
 
 function item(id, kind, text = '', title = '') {
   return { id: String(id), kind, title: display(title), text: display(text) };
+}
+
+function reasoningSummary(entries, structured = false) {
+  if (!Array.isArray(entries)) return '';
+  const parts = [];
+  for (const entry of entries) {
+    const raw = structured
+      ? (entry?.type === 'summary_text' && typeof entry.text === 'string' ? entry.text : '')
+      : (typeof entry === 'string' ? entry : '');
+    const trimmed = raw.trim();
+    if (trimmed) parts.push(trimmed);
+  }
+  return parts.join('\n\n');
 }
 
 export async function nativePath(root, parts) {
@@ -194,9 +208,10 @@ function codexRollout(threadId) {
   // occurrence within a turn, preserving repeated replies and the native item ID.
   function message(kind, text, offset, nativeId) {
     if (typeof text !== 'string' || !text) return [];
-    const modern = typeof nativeId === 'string';
-    if (modern && completed.has(nativeId)) return [];
-    if (modern) completed.add(nativeId);
+    const modern = typeof nativeId === 'string' && nativeId.trim().length > 0;
+    const completedKey = kind + '\0' + nativeId;
+    if (modern && completed.has(completedKey)) return [];
+    if (modern) completed.add(completedKey);
     const key = kind + '\0' + text;
     const prior = unpaired.get(key);
     if (prior && prior.modern !== modern) {
@@ -224,11 +239,17 @@ function codexRollout(threadId) {
       if (data.type === 'agent_message') return message('assistant', data.message, offset);
       if (data.type === 'item_completed') {
         const value = data.item;
+        if (value?.type === 'Reasoning') {
+          return message('reasoning', reasoningSummary(value.summary_text), offset, value.id);
+        }
         if (!['UserMessage', 'AgentMessage'].includes(value?.type) || !Array.isArray(value.content)) return [];
         const text = value.content.filter(b => ['text', 'Text'].includes(b?.type) && typeof b.text === 'string').map(b => b.text).join('\n');
         return message(value.type === 'UserMessage' ? 'user' : 'assistant', text, offset, value.id);
       }
     } else if (row.type === 'response_item') {
+      if (data.type === 'reasoning') {
+        return message('reasoning', reasoningSummary(data.summary, true), offset, data.id);
+      }
       if (['function_call', 'custom_tool_call'].includes(data.type)) return [item(offset, 'tool', '', data.name)];
       if (['function_call_output', 'custom_tool_call_output'].includes(data.type)) return [item(offset, 'tool-result')];
     }
@@ -240,6 +261,10 @@ function projectedItem(row) {
   const value = JSON.parse(row.body);
   if (value.type === 'userMessage') return [item(row.id, 'user', value.content.filter(b => b.type === 'text').map(b => b.text).join('\n'))];
   if (value.type === 'agentMessage') return [item(row.id, 'assistant', value.text)];
+  if (value.type === 'reasoning') {
+    const text = reasoningSummary(value.summary);
+    return text ? [item(row.id, 'reasoning', text)] : [];
+  }
   if (['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'webSearch'].includes(value.type)) {
     return [item(row.id, 'tool', '', value.tool ?? value.type)];
   }

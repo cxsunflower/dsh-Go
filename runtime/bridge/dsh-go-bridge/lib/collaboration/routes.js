@@ -29,7 +29,8 @@ export function registerCollaborationTools(ctx, board) {
     'When a worker reports back, inspect its result and explicitly complete its taskId to release dependents. Reuse requestId when retrying the same operation.',
     shape({ action: { type: 'string', enum: ['create', 'complete', 'cancel'] }, requestId: string,
       taskId: string, title: string, description: string, agent: { type: 'string', enum: ['dsh', 'codex', 'antigravity', 'claude'] },
-      write: { type: 'boolean' }, blockedBy: { type: 'array', items: string }, sourceTaskId: string }, ['action']),
+      write: { type: 'boolean' }, blockedBy: { type: 'array', items: string }, sourceTaskId: string,
+      language: { type: 'string', enum: ['zh', 'en'] } }, ['action']),
     (args, exec) => board.mutate({ ...args, requestId: args.requestId ?? exec.callId, leadId: exec.agent.id }, exec));
   register('collaboration_transcript',
     'Read the ordered conversation and tool activity of one worker task on this Lead’s board. Use it to review the worker’s actual output before completion.',
@@ -39,11 +40,13 @@ export function registerCollaborationTools(ctx, board) {
 // lib/index.js runs Connection.requestRejection before this dispatcher.
 export function createCollaborationRoutes(board, { readBody, send }) {
   return async (req, res, url) => {
-    if (![path, path + '/transcript', path + '/cleanup'].includes(url.pathname)) return false;
+    if (![path, path + '/transcript', path + '/cleanup', path + '/workers'].includes(url.pathname)) return false;
     if (!board.supported()) return false;
     try {
       let value;
-      if (req.method === 'GET') {
+      if (req.method === 'GET' && url.pathname === path + '/workers') {
+        value = await board.workers();
+      } else if (req.method === 'GET') {
         const lead = url.searchParams.get('leadId');
         value = url.pathname === path ? await board.read(lead) : url.pathname === path + '/cleanup'
           ? await board.cleanupPreview(lead) : await board.transcript(lead, url.searchParams.get('taskId'));

@@ -414,3 +414,15 @@ test('cleanup refuses redirected or unregistered worktrees and reconciles a cras
   assert.equal(await readFile(join(f.workspace, 'tracked'), 'utf8'), 'base');
   assert.equal(await readFile(join(held, 'tracked'), 'utf8'), 'base');
 });
+
+test('task language option formats orchestration prompts and completion notices in zh or en', async t => {
+  const f = await fixture(t);
+  const zhTask = await f.create({ title: '检查路由', description: '确认删除接口权限', agent: 'codex', language: 'zh' });
+  assert.equal(zhTask.language, 'zh');
+  await f.finish(zhTask);
+  const enTask = await f.create({ title: 'Audit route', description: 'Check delete auth', agent: 'codex', language: 'en' });
+  assert.equal(enTask.language, 'en');
+  await f.finish(enTask);
+  assert.ok(f.notices.some(n => n.content[0].text.includes('codex 任务已完成：检查路由')));
+  assert.ok(f.notices.some(n => n.content[0].text.includes('codex completed task: Audit route')));
+});

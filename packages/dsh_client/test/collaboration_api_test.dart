@@ -100,6 +100,25 @@ void main() {
     );
   });
 
+  test('worker discovery needs no Lead and distinguishes unsupported, denied and empty', () async {
+    handle = (request) async {
+      expect(request.method, 'GET');
+      expect(request.uri.path, '/dsh-go/v1/collaboration/workers');
+      expect(request.uri.hasQuery, isFalse);
+      expect(request.headers.value('cookie'), 'dsh-auth-test=fixture');
+      await reply(request, 200, {'version': 1, 'agents': ['dsh', 'codex']});
+    };
+    expect(await client.collaborationWorkers(), ['dsh', 'codex']);
+    handle = (request) => reply(request, 200, {'version': 1, 'agents': []});
+    expect(await client.collaborationWorkers(), isEmpty);
+    handle = (request) => reply(request, 404, {'error': {'code': 'route-not-found'}});
+    expect(await client.collaborationWorkers(), isNull);
+    handle = (request) => reply(request, 403, {'error': {'code': 'forbidden', 'message': 'Denied'}});
+    await expectLater(client.collaborationWorkers(), throwsA(isA<DshRemoteException>()));
+    handle = (request) => reply(request, 200, {'version': 1, 'agents': ['codex', 1]});
+    await expectLater(client.collaborationWorkers(), throwsA(isA<DshProtocolException>()));
+  });
+
   test('transcripts preserve ordering, native tool names and original text', () async {
     handle = (request) {
       expect(request.uri.path, '/dsh-go/v1/collaboration/transcript');

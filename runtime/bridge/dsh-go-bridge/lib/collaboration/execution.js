@@ -33,6 +33,10 @@ function binding(ctx, lead, task) {
 }
 
 function promptFor(task) {
+  if (task.language === 'zh') {
+    return [`协作任务 ${task.id}`, task.title, task.description,
+      task.write === true ? '请在分配的工作树中完成修改。' : '仅做只读审查，不要修改工作区文件。'].join('\n\n');
+  }
   // A fixed first word also keeps an option, slash command or bang in the title in prose.
   return [`Collaboration task ${task.id}`, task.title, task.description,
     task.write === true ? 'Work in the assigned checkout.' : 'Review only. Leave workspace files unchanged.'].join('\n\n');

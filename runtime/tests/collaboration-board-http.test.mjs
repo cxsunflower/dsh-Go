@@ -40,6 +40,13 @@ test('collaboration routes use the bridge Connection guard and share one owner a
   assert.equal((await fetch(url + 'collaboration?leadId=test')).status, 401);
   assert.equal((await fetch(url + 'collaboration', { method: 'POST', headers: { ...auth, origin: 'https://untrusted.invalid' } })).status, 403);
   assert.ok((await (await fetch(url + 'capabilities', { headers: auth })).json()).capabilities.includes('collaboration'));
+  const workersUrl = url + 'collaboration/workers';
+  assert.equal((await fetch(workersUrl)).status, 401);
+  const discovery = await fetch(workersUrl, { headers: auth });
+  assert.equal(discovery.status, 200);
+  assert.ok((await discovery.json()).agents.includes('claude'));
+  assert.equal(launches.length, 0);
+  assert.equal((await fetch(workersUrl, { method: 'POST', headers: auth })).status, 405);
   const request = { leadId: lead.id, requestId: 'stable', action: 'create', agent: 'claude', title: 'Review', description: 'Inspect', write: false, blockedBy: [] };
   const reply = await post(request);
   assert.equal(reply.status, 200);

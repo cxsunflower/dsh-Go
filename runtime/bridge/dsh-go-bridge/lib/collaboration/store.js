@@ -73,6 +73,9 @@ export function openBoardStore(directory) {
         if (writer === undefined) db.prepare('UPDATE tasks SET body = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(task), Date.now(), task.id);
         else db.prepare('UPDATE tasks SET body = ?, updated_at = ?, writer = ? WHERE id = ?').run(JSON.stringify(task), Date.now(), writer, task.id);
       },
+      remove(owner, id) {
+        db.prepare('DELETE FROM tasks WHERE owner = ? AND id = ?').run(owner, id);
+      },
     };
   } catch (error) {
     db.close();

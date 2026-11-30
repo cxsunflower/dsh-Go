@@ -35,14 +35,19 @@ export function nativeAvailable(ctx) {
 
 export function startNative(ctx, lead, task, cwd) {
   const subagents = ctx.get('subagents');
+  const zh = task.language === 'zh';
   return subagents.startActivation({
     provider: 'spawn', delivery: 'parent', childId: task.id, label: task.title,
     request: { parent: lead, cwd, maxDepth: subagents.resolveMaxDepth(),
-      prompt: [{ type: 'text', text: [
+      prompt: [{ type: 'text', text: (zh ? [
+        `协作任务 ${task.id}：${task.title}`, task.description,
+        task.write ? '请在分配的工作树中完成修改。' : '仅做只读审查，不要修改工作区文件。',
+        '完成后请将结果汇报给 Lead。',
+      ] : [
         `Collaboration task ${task.id}: ${task.title}`, task.description,
         task.write ? 'Work in your assigned checkout.' : 'Review only. Leave workspace files unchanged.',
         'Send your findings back to the Lead.',
-      ].join('\n\n') }] },
+      ]).join('\n\n') }] },
     signal: new AbortController().signal,
   });
 }
@@ -91,10 +96,15 @@ export async function deliverResult(ctx, lead, task, update) {
   const seen = message => message.id === id;
   if (![...lead.inbox.nextStep, ...lead.inbox.nextTurn, ...lead.inbox.claimed].some(seen)
     && !lead.session.snapshotEvents().some(e => e.type === 'user/message' && seen(e.data))) {
-    const summary = `${task.agent} ${update ? 'reported on' : task.status} task: ${task.title}`;
+    const zh = task.language === 'zh';
+    const zhStatus = { running: '运行中', completed: '已完成', failed: '失败', cancelled: '已取消', pending: '等待中' }[task.status] ?? task.status;
+    const summary = zh
+      ? `${task.agent} ${update ? '汇报了任务进展' : `任务${zhStatus}`}：${task.title}`
+      : `${task.agent} ${update ? 'reported on' : task.status} task: ${task.title}`;
+    const idLine = zh ? `任务 ID：${task.id}` : `Task ID: ${task.id}`;
     lead.steer({ id, role: 'user', source: { kind: 'dsh-go-collaboration', form: 'notice', leadId: lead.id,
       taskId: task.id, agent: task.agent, status: task.status, summary: visibleText(summary).slice(0, 120) },
-      content: [{ type: 'text', text: [summary, `Task ID: ${task.id}`, task.result, task.error].filter(Boolean).map(sanitizedText).join('\n') }] });
+      content: [{ type: 'text', text: [summary, idLine, task.result, task.error].filter(Boolean).map(sanitizedText).join('\n') }] });
   }
   if (!await ctx.get('sessions').flush(lead.session)) throw new Error('Lead inbox could not be persisted');
 }

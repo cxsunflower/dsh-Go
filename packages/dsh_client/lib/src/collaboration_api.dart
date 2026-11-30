@@ -166,6 +166,17 @@ extension CollaborationApi on DshClient {
     throw const DshRemoteException('unavailable', 'This connection does not offer collaboration');
   }
 
+  Future<List<String>?> collaborationWorkers() async {
+    if (carrier is! DshHttpCarrier) return null;
+    final response = await _collaborationConnection.get('$_path/workers', followRedirects: false);
+    if (_unsupported(response)) return null;
+    final agents = _envelope(response)['agents'];
+    if (agents is! List || agents.any((id) => id is! String || id.isEmpty)) {
+      throw const DshProtocolException('Invalid collaboration worker list');
+    }
+    return agents.cast<String>();
+  }
+
   Future<List<CollaborationCleanupItem>?> collaborationCleanupPreview(String leadId) async {
     if (carrier is! DshHttpCarrier) return null;
     final response = await _collaborationConnection.get(
@@ -229,6 +240,7 @@ extension CollaborationApi on DshClient {
     List<String> blockedBy = const [],
     bool write = false,
     String? sourceTaskId,
+    String? language,
   }) => _mutateCollaboration({
     'action': 'create',
     'leadId': leadId,
@@ -239,6 +251,7 @@ extension CollaborationApi on DshClient {
     'blockedBy': blockedBy,
     'write': write,
     'sourceTaskId': ?sourceTaskId,
+    'language': ?language,
   });
 
   Future<CollaborationTask> updateCollaborationTask(
