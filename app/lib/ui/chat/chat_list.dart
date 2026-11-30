@@ -32,6 +32,7 @@ import '../../state/sessions_state.dart';
 import '../../state/settings_state.dart';
 import '../common/app_dialog.dart';
 import '../common/bleed.dart';
+import '../common/scroll_to_bottom.dart';
 import '../common/ui_trace.dart';
 import '../pets/pet_perch.dart';
 import '../theme/app_icons.dart';
@@ -158,7 +159,11 @@ class ChatList extends ConsumerStatefulWidget {
 }
 
 class _ChatListState extends ConsumerState<ChatList> with SingleTickerProviderStateMixin {
-  late final _scroll = _TopBoundedScrollController(_leadingBoundary, _prependCorrection);
+  late final _scroll = TopBoundedScrollController(
+    leadingBoundary: _leadingBoundary,
+    beforeLeadingAdjustment: _prependCorrection,
+    autoSnapInitialToBottom: true,
+  );
   final _centerKey = GlobalKey();
   final _beforeKey = GlobalKey();
   final _historyKey = GlobalKey();
@@ -221,7 +226,7 @@ class _ChatListState extends ConsumerState<ChatList> with SingleTickerProviderSt
   /// 解除。
   bool _held = false;
 
-  late final _physics = _FollowPhysics(() => _pinned && !_held && _fingers == 0, glides: () => _glidable);
+  late final _physics = FollowBottomScrollPhysics(() => _pinned && !_held && _fingers == 0, glides: () => _glidable);
 
   /// Fingers on the list. Any `jumpTo` ends the drag under them for good (it goes idle,
   /// and the rest of that gesture moves nothing), so while one rests here or the list is
@@ -1744,45 +1749,11 @@ class _JumpToBottom extends StatelessWidget {
       ),
     );
 
-    final circle = SizedBox.square(
+    final circle = JumpToBottomCircle(
       key: const ValueKey('jump'),
-      dimension: _size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            child: GlassSurface(
-              tier: GlassTier.chrome,
-              blur: false,
-              circle: true,
-              onTap: onTap,
-              child: Center(child: Icon(AppIcons.scrollToBottom, size: 22, color: colors.onSurface)),
-            ),
-          ),
-          // 角标圆心落在圆钮 45° 的边上(离右上角 22·(1−cos45°) ≈ 6.4)。
-          Positioned(
-            top: 2,
-            right: 2,
-            child: ValueListenableBuilder<bool>(
-              valueListenable: hasNew,
-              builder: (context, fresh, _) => AnimatedScale(
-                scale: fresh ? 1 : 0,
-                duration: fluid && fresh ? AppMotion.popCurve.duration : quick,
-                curve: fluid && fresh ? AppMotion.popCurve : AppMotion.std,
-                child: Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    color: colors.primary,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: colors.surface, width: 1.5),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      hasNew: hasNew,
+      onTap: onTap,
+      size: _size,
     );
 
     return ValueListenableBuilder<bool>(
@@ -1815,123 +1786,6 @@ class _JumpToBottom extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-/// 贴底跟随:跟随中(且这一刻本来就停在末尾)内容高度一变,在同一次布局
-/// 里把位置放到新的末尾。拖动、惯性滚动中不插手。
-///
-/// 默认的 [RangeMaintainingScrollPhysics] 只在"变矮且越界"时夹回范围,而
-/// 且上一帧刚 `jumpTo` 过就不夹:那一帧末尾露出一道缝,再由回弹动画收回,
-/// 看起来像被往上推了一下。
-class _FollowPhysics extends ScrollPhysics {
-  const _FollowPhysics(this.follows, {required this.glides, super.parent});
-
-  final bool Function() follows;
-
-  /// A taller list is left for the glide to catch up with. Shorter still lands at once:
-  /// a gap at the bottom can't wait.
-  final bool Function() glides;
-
-  @override
-  _FollowPhysics applyTo(ScrollPhysics? ancestor) =>
-      _FollowPhysics(follows, glides: glides, parent: buildParent(ancestor));
-
-  @override
-  double adjustPositionForNewDimensions({
-    required ScrollMetrics oldPosition,
-    required ScrollMetrics newPosition,
-    required bool isScrolling,
-    required double velocity,
-  }) {
-    final adjusted = super.adjustPositionForNewDimensions(
-      oldPosition: oldPosition,
-      newPosition: newPosition,
-      isScrolling: isScrolling,
-      velocity: velocity,
-    );
-    if (isScrolling || velocity != 0 || !follows()) return adjusted;
-    // 上一帧之后可能刚追过底(帧后 jumpTo):看当前位置,也看上次记下的。
-    final at = newPosition.pixels > oldPosition.pixels ? newPosition.pixels : oldPosition.pixels;
-    if (oldPosition.maxScrollExtent - at > 1 && !glides()) return adjusted;
-    if (glides() && newPosition.maxScrollExtent >= at) return adjusted;
-    return newPosition.maxScrollExtent;
-  }
-}
-
-/// Keeps the center anchor while removing the viewport's artificial leading
-/// gap using the same (possibly estimated) sliver geometry as the viewport.
-/// Near the leading edge, a short reverse segment is fully laid out and its
-/// extent is exact. Long reverse segments keep Flutter's original extent.
-/// If all content fits, the bounds coincide and dragging cannot move it away
-/// from the top.
-class _TopBoundedScrollController extends ScrollController {
-  _TopBoundedScrollController(this.leadingBoundary, this.prependCorrection);
-
-  final double? Function() leadingBoundary;
-  final double Function() prependCorrection;
-
-  @override
-  ScrollPosition createScrollPosition(ScrollPhysics physics, ScrollContext context, ScrollPosition? oldPosition) =>
-      _TopBoundedScrollPosition(
-        leadingBoundary: leadingBoundary,
-        prependCorrection: prependCorrection,
-        physics: physics,
-        context: context,
-        initialPixels: initialScrollOffset,
-        keepScrollOffset: keepScrollOffset,
-        oldPosition: oldPosition,
-        debugLabel: debugLabel,
-      );
-}
-
-class _TopBoundedScrollPosition extends ScrollPositionWithSingleContext {
-  _TopBoundedScrollPosition({
-    required this.leadingBoundary,
-    required this.prependCorrection,
-    required super.physics,
-    required super.context,
-    super.initialPixels,
-    super.keepScrollOffset,
-    super.oldPosition,
-    super.debugLabel,
-  });
-
-  final double? Function() leadingBoundary;
-  final double Function() prependCorrection;
-
-  @override
-  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
-    // The slivers now have actual geometry. Retry this layout at the same
-    // readable row, without estimating heights or ending a drag/fling.
-    final correction = prependCorrection();
-    if (correction.abs() > precisionErrorTolerance) {
-      correctBy(correction);
-      return false;
-    }
-    if (minScrollExtent == 0) {
-      final leading = leadingBoundary();
-      if (leading != null && leading.isFinite && leading > 0) {
-        minScrollExtent = leading;
-        maxScrollExtent = math.max(leading, maxScrollExtent);
-      }
-    }
-    // ScrollPosition skips dimension correction on its first layout. Correct
-    // that initial position here and ask the same viewport layout to retry;
-    // otherwise a short chat would paint at the old anchor for one frame.
-    // A collapsed range is also non-scrollable while a fling is active.
-    // RangeMaintainingScrollPhysics otherwise retains an out-of-range offset
-    // at nonzero velocity and springs a now-short chat back over later frames.
-    if (!hasContentDimensions || minScrollExtent == maxScrollExtent) {
-      // The initial running turn can fill the forward segment: land at its
-      // end in this layout, without painting the center for one frame first.
-      final initial = hasContentDimensions ? pixels.clamp(minScrollExtent, maxScrollExtent) : maxScrollExtent;
-      if (initial != pixels) {
-        correctPixels(initial);
-        return false;
-      }
-    }
-    return super.applyContentDimensions(minScrollExtent, maxScrollExtent);
   }
 }
 

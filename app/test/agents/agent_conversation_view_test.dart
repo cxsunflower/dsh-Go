@@ -823,7 +823,7 @@ void main() {
       expect(find.text('Recovered and passed.'), findsOneWidget);
     });
 
-    testWidgets('restores per-tab draft input, surface mode, and host-scoped PageStorage scroll position', (
+    testWidgets('restores per-tab draft input, surface mode, and host-scoped reading position from initial latest', (
       tester,
     ) async {
       final longItems = [
@@ -868,13 +868,23 @@ void main() {
       );
       await _settle(tester);
 
-      // Type per-tab draft and scroll down on Tab A.
+      // Initial open lands at the latest entry, not the top.
+      expect(find.byKey(const ValueKey<String>('agent-conv-item-line-29')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('agent-conv-item-line-0')), findsNothing);
+
+      // Type per-tab draft and scroll up toward older entries on Tab A.
       await tester.enterText(find.byKey(AgentConversationView.composerKey), 'draft for tab A');
       await tester.pump();
-      await tester.drag(find.byType(ListView), const Offset(0, -450));
+      await tester.drag(find.byKey(AgentConversationView.transcriptListKey('claude')), const Offset(0, 600));
       await _settle(tester);
-      final scrollAfterDrag = tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
-      expect(scrollAfterDrag, greaterThan(150));
+      expect(find.byKey(const ValueKey<String>('agent-conv-item-line-29')), findsNothing);
+      final visibleBeforeSwitch = [
+        for (var i = 0; i < 30; i++)
+          if (find.byKey(ValueKey<String>('agent-conv-item-line-$i')).evaluate().isNotEmpty) 'line-$i',
+      ];
+      expect(visibleBeforeSwitch, isNotEmpty);
+      final anchorId = visibleBeforeSwitch.first;
+      final anchorTopBefore = tester.getTopLeft(find.byKey(ValueKey<String>('agent-conv-item-$anchorId'))).dy;
 
       // Open Tab B in CLI mode (unmounts Tab A just like AgentWorkbenchHost).
       final keyB = wb.open(
@@ -894,21 +904,23 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const ValueKey('collab-terminal-shell')), findsOneWidget);
 
-      // Switch back to Tab A -> restores chat surface, draft text, and PageStorage scroll offset!
+      // Switch back to Tab A -> restores chat surface, draft text, and reading position!
       wb.activate(keyA);
       await _settle(tester);
       expect(find.byKey(AgentConversationView.composerKey), findsOneWidget);
       final restoredField = tester.widget<TextField>(find.byKey(AgentConversationView.composerKey));
       expect(restoredField.controller?.text, 'draft for tab A');
-      final restoredScroll = tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
-      expect(restoredScroll, closeTo(scrollAfterDrag, 1.0));
+      final anchorFinderAfter = find.byKey(ValueKey<String>('agent-conv-item-$anchorId'));
+      expect(anchorFinderAfter, findsOneWidget);
+      expect(tester.getTopLeft(anchorFinderAfter).dy, closeTo(anchorTopBefore, 2.0));
 
       // Switch back to Tab B -> restores CLI mode.
       wb.activate(keyB);
       await _settle(tester);
       expect(find.byKey(const ValueKey('collab-terminal-shell')), findsOneWidget);
 
-      // Switching hosts isolates PageStorage scroll keys even for the same conversation id.
+      // Switching hosts isolates reading positions even for the same conversation id:
+      // remote host opens at initial latest rather than inheriting local's older offset.
       (container.read(activeHostProvider.notifier) as _MutableHostController).switchHost(const HostRef.ssh('remote-1'));
       await _settle(tester);
       container.read(agentWorkbenchProvider.notifier).open(
@@ -925,8 +937,8 @@ void main() {
         ),
       );
       await _settle(tester);
-      final remoteScroll = tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
-      expect(remoteScroll, closeTo(0.0, 1.0));
+      expect(find.byKey(const ValueKey<String>('agent-conv-item-line-29')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('agent-conv-item-line-0')), findsNothing);
     });
   });
 

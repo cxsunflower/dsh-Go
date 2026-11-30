@@ -8,12 +8,20 @@
 // `StreamRow`, `LongTextWell`). Raw CLI terminal palettes live separately in
 // `CollaborationTerminalView`.
 
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:dsh_client/dsh_client.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/collaboration_state.dart';
+import '../../state/provider_transcript_state.dart';
 import '../../state/terminal_state.dart';
 import '../chat/composer.dart';
 import '../chat/render/long_text.dart';
@@ -24,6 +32,7 @@ import '../chat/widgets/stream_row.dart';
 import '../chat/widgets/thinking_pill.dart' show thinkingPreview;
 import '../chat/widgets/user_bubble.dart';
 import '../common/expand_reveal.dart';
+import '../common/scroll_to_bottom.dart';
 import '../common/segmented_pill.dart';
 import '../common/status_chip.dart';
 import '../common/think_glyph.dart';
@@ -341,6 +350,18 @@ class ProviderTranscriptItemView extends StatelessWidget {
   static Key reasoningBodyKey(String itemId) =>
       ValueKey<String>('provider-transcript-reasoning-body-$itemId');
 
+  static Key toolToggleKey(String itemId) =>
+      ValueKey<String>('provider-transcript-tool-toggle-$itemId');
+
+  static Key toolBodyKey(String itemId) =>
+      ValueKey<String>('provider-transcript-tool-body-$itemId');
+
+  static Key toolResultToggleKey(String itemId) =>
+      ValueKey<String>('provider-transcript-tool-result-toggle-$itemId');
+
+  static Key toolResultBodyKey(String itemId) =>
+      ValueKey<String>('provider-transcript-tool-result-body-$itemId');
+
   final ProviderVisualSpec spec;
   final CollaborationAgent? agent;
   final CollaborationItem item;
@@ -361,8 +382,14 @@ class ProviderTranscriptItemView extends StatelessWidget {
         key: ValueKey<String>('provider-transcript-reasoning-${item.id}'),
         item: item,
       ),
-      'tool' => _TranscriptToolRow(item: item),
-      'tool-result' => _TranscriptToolResultRow(item: item),
+      'tool' => _TranscriptToolRow(
+        key: ValueKey<String>('provider-transcript-tool-${item.id}'),
+        item: item,
+      ),
+      'tool-result' => _TranscriptToolResultRow(
+        key: ValueKey<String>('provider-transcript-tool-result-${item.id}'),
+        item: item,
+      ),
       'error' => _TranscriptErrorRow(
         item: item,
         fallbackLabel: errorFallbackLabel ?? l10n.collabTaskError,
@@ -373,6 +400,741 @@ class ProviderTranscriptItemView extends StatelessWidget {
       ),
       _ => _TranscriptAssistantBody(item: item),
     };
+  }
+}
+
+/// Supplies owner + conversation/task scope and expansion memory to descendant
+/// [ProviderTranscriptItemView] rows so expanded tool, tool-result, and
+/// reasoning states survive Chat/CLI switches and revisits while staying
+/// isolated per host identity.
+class ProviderTranscriptScope extends InheritedWidget {
+  const ProviderTranscriptScope({
+    super.key,
+    required this.scope,
+    required this.memory,
+    required super.child,
+  });
+
+  final ProviderTranscriptScopeKey scope;
+  final ProviderTranscriptViewMemory memory;
+
+  static ProviderTranscriptScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ProviderTranscriptScope>();
+
+  @override
+  bool updateShouldNotify(ProviderTranscriptScope oldWidget) =>
+      oldWidget.scope != scope || !identical(oldWidget.memory, memory);
+}
+
+/// Shared scrollable touch transcript surface for external agent conversations
+/// and collaboration member panes.
+///
+/// Opens at the latest items on first visit, restores the prior reading
+/// position per `(ownerKey, conversationKey)` across Chat/CLI switching and
+/// revisits, follows live updates while pinned (including same-ID text growth
+/// and constant-length 256-item sliding windows), preserves the visible anchor
+/// and offset while reading older items, surfaces a native jump-to-bottom
+/// control with a new-output indicator, ignores unchanged polls, and never
+/// fights an active user scroll.
+class ProviderTranscriptListView extends ConsumerWidget {
+  const ProviderTranscriptListView({
+    super.key,
+    required this.ownerKey,
+    required this.conversationKey,
+    required this.spec,
+    required this.agent,
+    required this.items,
+    required this.itemKeyPrefix,
+    this.listKey,
+    this.padding = const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, AppSpace.lg),
+    this.errorFallbackLabel,
+    this.streamFallbackLabel,
+    this.footer,
+  });
+
+  static const jumpToBottomKey = ValueKey<String>('provider-transcript-jump-to-bottom');
+  static const newOutputIndicatorKey = ValueKey<String>('provider-transcript-new-output-dot');
+
+  final String ownerKey;
+  final String conversationKey;
+  final ProviderVisualSpec spec;
+  final CollaborationAgent? agent;
+  final List<CollaborationItem> items;
+  final String itemKeyPrefix;
+  final Key? listKey;
+  final EdgeInsets padding;
+  final String? errorFallbackLabel;
+  final String? streamFallbackLabel;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final memory = ref.watch(providerTranscriptViewMemoryProvider);
+    final scope = (ownerKey: ownerKey, conversationKey: conversationKey);
+    return ProviderTranscriptScope(
+      scope: scope,
+      memory: memory,
+      child: _ProviderTranscriptViewport(
+        key: ValueKey<String>('provider-transcript-scope::$ownerKey::$conversationKey'),
+        scope: scope,
+        memory: memory,
+        spec: spec,
+        agent: agent,
+        items: items,
+        itemKeyPrefix: itemKeyPrefix,
+        listKey: listKey,
+        padding: padding,
+        errorFallbackLabel: errorFallbackLabel,
+        streamFallbackLabel: streamFallbackLabel,
+        footer: footer,
+      ),
+    );
+  }
+}
+
+class _ProviderTranscriptViewport extends StatefulWidget {
+  const _ProviderTranscriptViewport({
+    super.key,
+    required this.scope,
+    required this.memory,
+    required this.spec,
+    required this.agent,
+    required this.items,
+    required this.itemKeyPrefix,
+    required this.listKey,
+    required this.padding,
+    required this.errorFallbackLabel,
+    required this.streamFallbackLabel,
+    required this.footer,
+  });
+
+  final ProviderTranscriptScopeKey scope;
+  final ProviderTranscriptViewMemory memory;
+  final ProviderVisualSpec spec;
+  final CollaborationAgent? agent;
+  final List<CollaborationItem> items;
+  final String itemKeyPrefix;
+  final Key? listKey;
+  final EdgeInsets padding;
+  final String? errorFallbackLabel;
+  final String? streamFallbackLabel;
+  final Widget? footer;
+
+  @override
+  State<_ProviderTranscriptViewport> createState() => _ProviderTranscriptViewportState();
+}
+
+class _ProviderTranscriptViewportState extends State<_ProviderTranscriptViewport> {
+  final _centerKey = GlobalKey();
+  final _beforeKey = GlobalKey();
+  final _topPaddingKey = GlobalKey();
+  final _showJump = ValueNotifier<bool>(false);
+  final _hasNew = ValueNotifier<bool>(false);
+
+  late final _scroll = TopBoundedScrollController(
+    leadingBoundary: _leadingBoundary,
+    afterBoundsAdjustment: _layoutAdjustment,
+  );
+  late final _physics = FollowBottomScrollPhysics(() => _pinned && !_held && _fingers == 0);
+
+  late List<CollaborationItem> _items;
+  ProviderTranscriptTailFingerprint? _cachedFingerprint;
+  Map<String, int> _idToIndex = const {};
+  String? _beforeEndKey;
+
+  bool _pinned = true;
+  bool _held = false;
+  int _fingers = 0;
+  bool _goingUp = false;
+  bool _followWaiting = false;
+  bool _followNow = false;
+  bool _followScheduled = false;
+
+  bool _initialPositionApplied = false;
+  bool _snapToBottomOnNextLayout = false;
+  double? _pendingAnchorTopRestore;
+  double? _pendingExtentAfter;
+  ({String id, bool isBefore, double edgeOffset})? _pendingAnchorCorrection;
+
+  double _viewportHeight = 0;
+  double? _lastViewportHeight;
+
+  bool get _userHasList => _fingers > 0 || (_scroll.hasClients && _scroll.position.isScrollingNotifier.value);
+
+  int get _split {
+    final key = _beforeEndKey;
+    if (key == null) return 0;
+    final index = _idToIndex[key];
+    return index == null ? 0 : index + 1;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _items = List<CollaborationItem>.unmodifiable(widget.items);
+    _rebuildIndex();
+    final saved = widget.memory.readingPosition(widget.scope);
+    if (saved == null || saved.pinned) {
+      _pinned = true;
+      _beforeEndKey = _items.isEmpty ? null : _items.last.id;
+      _hasNew.value = false;
+      _showJump.value = false;
+    } else {
+      _pinned = false;
+      final changedWhileAway = saved.fingerprint != null && saved.fingerprint != _currentFingerprint();
+      _hasNew.value = saved.hasNewOutput || changedWhileAway;
+      _showJump.value = true;
+      final anchorId = saved.anchorItemId;
+      final anchorIndex = anchorId == null ? null : _idToIndex[anchorId];
+      if (anchorIndex != null) {
+        _beforeEndKey = anchorIndex == 0 ? null : _items[anchorIndex - 1].id;
+        _pendingAnchorTopRestore = saved.anchorTopOffset ?? 0.0;
+      } else {
+        _beforeEndKey = _items.isEmpty ? null : _items.last.id;
+        _pendingExtentAfter = saved.extentAfter;
+      }
+    }
+    _afterFrame(_syncAfterInitialLayout);
+  }
+
+  @override
+  void didUpdateWidget(_ProviderTranscriptViewport oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (sameTranscriptItems(_items, widget.items)) return;
+
+    final newItems = List<CollaborationItem>.unmodifiable(widget.items);
+    final newIds = <String>{for (final item in newItems) item.id};
+    final visibleAnchor = !_pinned ? _captureVisibleAnchor(allowedIds: newIds) : null;
+    final fallbackExtentAfter = (!_pinned && _scroll.hasClients && _scroll.position.hasContentDimensions)
+        ? math.max(0.0, _scroll.position.maxScrollExtent - _scroll.position.pixels)
+        : null;
+
+    _items = newItems;
+    _cachedFingerprint = null;
+    _rebuildIndex();
+    _held = false;
+
+    final splitEvicted = _beforeEndKey != null && !_idToIndex.containsKey(_beforeEndKey);
+
+    if (_pinned) {
+      if (splitEvicted) {
+        _beforeEndKey = _items.isEmpty ? null : _items.last.id;
+        if (!_userHasList) {
+          _snapToBottomOnNextLayout = true;
+        }
+      }
+      if (_userHasList) {
+        _followWaiting = true;
+      } else {
+        _follow();
+      }
+      _afterFrame(_saveSnapshot);
+    } else {
+      if (visibleAnchor != null) {
+        if (splitEvicted) {
+          final idx = _idToIndex[visibleAnchor.id]!;
+          _beforeEndKey = idx == 0 ? null : _items[idx - 1].id;
+          _pendingAnchorTopRestore = visibleAnchor.top;
+        } else {
+          _pendingAnchorCorrection = (
+            id: visibleAnchor.id,
+            isBefore: visibleAnchor.isBefore,
+            edgeOffset: visibleAnchor.edgeOffset,
+          );
+        }
+      } else if (splitEvicted) {
+        _beforeEndKey = _items.isEmpty ? null : _items.last.id;
+        _pendingExtentAfter = fallbackExtentAfter;
+      }
+      _afterFrame(() {
+        if (!_pinned) {
+          _hasNew.value = true;
+          if (!_atBottom(24)) {
+            _showJump.value = true;
+          }
+        }
+        _saveSnapshot();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _showJump.dispose();
+    _hasNew.dispose();
+    super.dispose();
+  }
+
+  void _rebuildIndex() {
+    final map = <String, int>{};
+    for (var i = 0; i < _items.length; i++) {
+      map[_items[i].id] = i;
+    }
+    _idToIndex = map;
+  }
+
+  int? _indexForItemKey(Key key) {
+    if (key is! ValueKey<String>) return null;
+    final raw = key.value;
+    final prefix = widget.itemKeyPrefix;
+    if (!raw.startsWith(prefix)) return null;
+    return _idToIndex[raw.substring(prefix.length)];
+  }
+
+  void _afterFrame(VoidCallback action) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) action();
+    });
+  }
+
+  void _syncAfterInitialLayout() {
+    if (!_scroll.hasClients || !_scroll.position.hasContentDimensions) return;
+    if (!_pinned && _atBottom(24)) {
+      _pinned = true;
+      _showJump.value = false;
+      _hasNew.value = false;
+    } else if (!_pinned) {
+      _showJump.value = !_atBottom(24);
+    }
+    _saveSnapshot();
+  }
+
+  double? _leadingBoundary() {
+    final before = _beforeKey.currentContext?.findRenderObject();
+    final top = _topPaddingKey.currentContext?.findRenderObject();
+    if (before is! RenderSliver || top is! RenderSliver) return null;
+    final rows = before.geometry?.scrollExtent;
+    final pad = top.geometry?.scrollExtent;
+    if (rows == null || pad == null) return null;
+    return _viewportHeight - rows - pad;
+  }
+
+  double _layoutAdjustment(double minScrollExtent, double maxScrollExtent, double pixels, bool hasContentDimensions) {
+    if (!hasContentDimensions && !_initialPositionApplied) {
+      _initialPositionApplied = true;
+      if (_pendingAnchorTopRestore case final top?) {
+        _pendingAnchorTopRestore = null;
+        return (_viewportHeight - top).clamp(minScrollExtent, maxScrollExtent) - pixels;
+      }
+      if (_pendingExtentAfter case final after?) {
+        _pendingExtentAfter = null;
+        return (maxScrollExtent - after).clamp(minScrollExtent, maxScrollExtent) - pixels;
+      }
+      return maxScrollExtent - pixels;
+    }
+    if (_snapToBottomOnNextLayout) {
+      _snapToBottomOnNextLayout = false;
+      return maxScrollExtent - pixels;
+    }
+    if (_pendingAnchorTopRestore case final top?) {
+      _pendingAnchorTopRestore = null;
+      return (_viewportHeight - top).clamp(minScrollExtent, maxScrollExtent) - pixels;
+    }
+    if (_pendingExtentAfter case final after?) {
+      _pendingExtentAfter = null;
+      return (maxScrollExtent - after).clamp(minScrollExtent, maxScrollExtent) - pixels;
+    }
+    if (_pendingAnchorCorrection case final anchor?) {
+      _pendingAnchorCorrection = null;
+      final actualEdge = _laidOutAnchorEdge(anchor.id, isBefore: anchor.isBefore, pixels: pixels);
+      if (actualEdge != null) {
+        final target = (pixels + (actualEdge - anchor.edgeOffset)).clamp(minScrollExtent, maxScrollExtent);
+        return target - pixels;
+      }
+    }
+    if (minScrollExtent == maxScrollExtent && pixels != minScrollExtent) {
+      return minScrollExtent - pixels;
+    }
+    return 0;
+  }
+
+  /// Reads an item's viewport-relative edge strictly from sliver `layoutOffset`
+  /// (safe inside `RenderViewport.performLayout`, without accessing child sizes
+  /// or paint transforms).
+  double? _laidOutAnchorEdge(String itemId, {required bool isBefore, required double pixels}) {
+    final sliver = (isBefore ? _beforeKey : _centerKey).currentContext?.findRenderObject();
+    if (sliver is! RenderSliverMultiBoxAdaptor) return null;
+    final split = _split;
+    for (RenderBox? child = sliver.firstChild; child != null; child = sliver.childAfter(child)) {
+      final data = child.parentData;
+      if (data is! SliverMultiBoxAdaptorParentData || data.index == null || data.layoutOffset == null) continue;
+      final at = isBefore ? split - 1 - data.index! : split + data.index!;
+      if (at < 0 || at >= _items.length) continue;
+      if (_items[at].id == itemId) {
+        return isBefore ? _viewportHeight - pixels - data.layoutOffset! : _viewportHeight - pixels + data.layoutOffset!;
+      }
+    }
+    return null;
+  }
+
+  ({String id, double top, bool isBefore, double edgeOffset})? _captureVisibleAnchor({Set<String>? allowedIds}) {
+    if (!_scroll.hasClients || !_scroll.position.hasContentDimensions) return null;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) return null;
+    final pixels = _scroll.position.pixels;
+    final centerSliver = _centerKey.currentContext?.findRenderObject();
+    final beforeSliver = _beforeKey.currentContext?.findRenderObject();
+
+    final candidates = <({int index, String id, double top, double bottom, bool isBefore, double edgeOffset})>[];
+    void collect(RenderObject? sliver, {required bool isBefore}) {
+      if (sliver is! RenderSliverMultiBoxAdaptor) return;
+      final split = _split;
+      for (RenderBox? child = sliver.firstChild; child != null; child = sliver.childAfter(child)) {
+        final data = child.parentData;
+        if (data is! SliverMultiBoxAdaptorParentData ||
+            data.index == null ||
+            data.layoutOffset == null ||
+            !child.hasSize) {
+          continue;
+        }
+        final at = isBefore ? split - 1 - data.index! : split + data.index!;
+        if (at < 0 || at >= _items.length) continue;
+        final double top;
+        final double bottom;
+        final double edgeOffset;
+        if (isBefore) {
+          bottom = _viewportHeight - pixels - data.layoutOffset!;
+          top = bottom - child.size.height;
+          edgeOffset = bottom;
+        } else {
+          top = _viewportHeight - pixels + data.layoutOffset!;
+          bottom = top + child.size.height;
+          edgeOffset = top;
+        }
+        if (bottom <= 0 || top >= _viewportHeight) continue;
+        final id = _items[at].id;
+        if (allowedIds != null && !allowedIds.contains(id)) continue;
+        candidates.add((index: at, id: id, top: top, bottom: bottom, isBefore: isBefore, edgeOffset: edgeOffset));
+      }
+    }
+
+    collect(beforeSliver, isBefore: true);
+    collect(centerSliver, isBefore: false);
+    if (candidates.isEmpty) return null;
+    candidates.sort((a, b) => a.index.compareTo(b.index));
+    final first = candidates.first;
+    return (id: first.id, top: first.top, isBefore: first.isBefore, edgeOffset: first.edgeOffset);
+  }
+
+  bool _atBottom([double slop = 24]) {
+    if (!_scroll.hasClients || !_scroll.position.hasContentDimensions) return true;
+    final p = _scroll.position;
+    return p.maxScrollExtent - p.pixels <= slop;
+  }
+
+  ProviderTranscriptTailFingerprint _currentFingerprint() =>
+      _cachedFingerprint ??= providerTranscriptTailFingerprint(_items);
+
+  void _saveSnapshot() {
+    if (!_scroll.hasClients || !_scroll.position.hasContentDimensions) return;
+    final p = _scroll.position;
+    if (_pinned) {
+      widget.memory.saveReadingPosition(
+        widget.scope,
+        const ProviderTranscriptScrollSnapshot(pinned: true),
+      );
+      return;
+    }
+    final anchor = _captureVisibleAnchor();
+    widget.memory.saveReadingPosition(
+      widget.scope,
+      ProviderTranscriptScrollSnapshot(
+        pinned: false,
+        anchorItemId: anchor?.id,
+        anchorTopOffset: anchor?.top,
+        extentAfter: math.max(0.0, p.maxScrollExtent - p.pixels),
+        hasNewOutput: _hasNew.value,
+        fingerprint: _currentFingerprint(),
+      ),
+    );
+  }
+
+  void _follow() {
+    if (_followScheduled) return;
+    _followScheduled = true;
+    var attempts = 0;
+    void step(Duration _) {
+      if (!mounted || !_scroll.hasClients || !_pinned) {
+        _followScheduled = false;
+        return;
+      }
+      final p = _scroll.position;
+      if (_followNow) {
+        _followNow = false;
+        p.jumpTo(p.pixels);
+      } else if (_userHasList) {
+        _followScheduled = false;
+        _followWaiting = true;
+        return;
+      }
+      if (p.pixels != p.maxScrollExtent) {
+        p.jumpTo(p.maxScrollExtent);
+      }
+      attempts++;
+      if (attempts < 4 && _scroll.hasClients && _scroll.position.pixels < _scroll.position.maxScrollExtent - 0.5) {
+        WidgetsBinding.instance.addPostFrameCallback(step);
+      } else {
+        _followScheduled = false;
+        _saveSnapshot();
+      }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback(step);
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _resumeFollow() {
+    if (!_followWaiting || _userHasList) return;
+    _followWaiting = false;
+    if (!_pinned) return;
+    _held = false;
+    _follow();
+  }
+
+  void _onFingerUp() {
+    if (_fingers > 0) _fingers--;
+    _resumeFollow();
+  }
+
+  void _jumpToBottom() {
+    _pinned = true;
+    _goingUp = false;
+    _held = false;
+    _followWaiting = false;
+    _followNow = true;
+    _hasNew.value = false;
+    _showJump.value = false;
+    _follow();
+    _saveSnapshot();
+  }
+
+  void _consumeScrollMetrics(ScrollMetrics metrics, void Function(ScrollMetrics) consume) {
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      final position = _scroll.hasClients ? _scroll.position : null;
+      _afterFrame(() {
+        if (_scroll.hasClients && identical(_scroll.position, position)) {
+          consume(_scroll.position);
+        }
+      });
+    } else {
+      consume(metrics);
+    }
+  }
+
+  bool _onMetrics(ScrollMetricsNotification n) {
+    if (n.depth != 0) return false;
+    _consumeScrollMetrics(n.metrics, _applyMetrics);
+    return false;
+  }
+
+  void _applyMetrics(ScrollMetrics metrics) {
+    if (_held && _pinned && !_atBottom()) {
+      _pinned = false;
+      if (!_showJump.value && !_atBottom(160)) _showJump.value = true;
+    }
+    _saveSnapshot();
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0) return false;
+    _consumeScrollMetrics(n.metrics, (metrics) => _applyScroll(n, metrics));
+    return false;
+  }
+
+  void _applyScroll(ScrollNotification n, ScrollMetrics metrics) {
+    if (n is UserScrollNotification) _held = false;
+    if (n is UserScrollNotification && n.direction == ScrollDirection.forward) {
+      if (_followWaiting) {
+        _hasNew.value = true;
+        _followWaiting = false;
+      }
+      _pinned = false;
+      _goingUp = true;
+    } else if (n is UserScrollNotification && n.direction == ScrollDirection.reverse) {
+      _goingUp = false;
+    } else if (n is ScrollEndNotification) {
+      _goingUp = false;
+      if (!_followWaiting || !_pinned) _pinned = _atBottom();
+      scheduleMicrotask(() {
+        if (mounted) _resumeFollow();
+      });
+    } else if (n is ScrollUpdateNotification && !_goingUp && !_followWaiting) {
+      _pinned = _atBottom();
+    }
+
+    final atBottom = _atBottom(24);
+    if (atBottom && !_goingUp && !_followWaiting) {
+      _pinned = true;
+    }
+    final showJump = !_atBottom(_showJump.value ? 24 : 160) || (!_pinned && _hasNew.value && !atBottom);
+    if (_showJump.value != showJump) _showJump.value = showJump;
+    if (atBottom && !_goingUp) {
+      _hasNew.value = false;
+    }
+    _saveSnapshot();
+  }
+
+  Widget _buildItem(int index) {
+    final item = _items[index];
+    return Padding(
+      key: ValueKey<String>('${widget.itemKeyPrefix}${item.id}'),
+      padding: EdgeInsets.only(
+        left: widget.padding.left,
+        right: widget.padding.right,
+        bottom: 10,
+      ),
+      child: ProviderTranscriptItemView(
+        spec: widget.spec,
+        agent: widget.agent,
+        item: item,
+        stepNumber: index + 1,
+        isLast: index == _items.length - 1,
+        errorFallbackLabel: widget.errorFallbackLabel,
+        streamFallbackLabel: widget.streamFallbackLabel,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final split = _split;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewport = constraints.maxHeight;
+        if (_lastViewportHeight != null && _lastViewportHeight != viewport) {
+          if (_pinned) {
+            _follow();
+          } else if (_scroll.hasClients && _scroll.position.hasContentDimensions) {
+            final shift = viewport - _lastViewportHeight!;
+            if (shift != 0) _scroll.position.correctBy(shift);
+          }
+        }
+        _lastViewportHeight = viewport;
+        _viewportHeight = viewport;
+
+        return Stack(
+          children: [
+            Listener(
+              onPointerDown: (_) {
+                _fingers++;
+                _held = true;
+              },
+              onPointerUp: (_) => _onFingerUp(),
+              onPointerCancel: (_) => _onFingerUp(),
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: _onMetrics,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _onScroll,
+                  child: CustomScrollView(
+                    key: widget.listKey,
+                    controller: _scroll,
+                    physics: _physics,
+                    scrollBehavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+                    center: _centerKey,
+                    anchor: 1.0,
+                    slivers: [
+                      SliverToBoxAdapter(
+                        key: _topPaddingKey,
+                        child: SizedBox(height: widget.padding.top),
+                      ),
+                      SliverList(
+                        key: _beforeKey,
+                        delegate: SliverChildBuilderDelegate(
+                          (context, i) => _buildItem(split - 1 - i),
+                          childCount: split,
+                          findChildIndexCallback: (key) {
+                            final idx = _indexForItemKey(key);
+                            return idx == null || idx >= split ? null : split - 1 - idx;
+                          },
+                        ),
+                      ),
+                      SliverList(
+                        key: _centerKey,
+                        delegate: SliverChildBuilderDelegate(
+                          (context, i) => _buildItem(split + i),
+                          childCount: _items.length - split,
+                          findChildIndexCallback: (key) {
+                            final idx = _indexForItemKey(key);
+                            return idx == null || idx < split ? null : idx - split;
+                          },
+                        ),
+                      ),
+                      if (widget.footer != null)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.only(left: widget.padding.left, right: widget.padding.right),
+                            child: widget.footer,
+                          ),
+                        ),
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: widget.padding.bottom),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: math.max(0.0, (constraints.maxWidth - AppSpace.readingWidth) / 2) + AppSpace.floatInset,
+              bottom: 12,
+              child: _ProviderJumpToBottom(
+                visible: _showJump,
+                hasNew: _hasNew,
+                onTap: _jumpToBottom,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Visibility-animated wrapper around the shared native [JumpToBottomCircle]
+/// control.
+class _ProviderJumpToBottom extends StatelessWidget {
+  const _ProviderJumpToBottom({
+    required this.visible,
+    required this.hasNew,
+    required this.onTap,
+  });
+
+  final ValueListenable<bool> visible;
+  final ValueListenable<bool> hasNew;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final quick = AppMotion.of(context, AppMotion.quick);
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: visible,
+      builder: (context, show, _) => AnimatedSwitcher(
+        duration: quick,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.8, end: 1.0).animate(animation),
+            child: child,
+          ),
+        ),
+        child: show
+            ? Semantics(
+                key: ProviderTranscriptListView.jumpToBottomKey,
+                button: true,
+                label: l10n.chatBackToBottom,
+                excludeSemantics: true,
+                onTap: onTap,
+                child: JumpToBottomCircle(
+                  hasNew: hasNew,
+                  onTap: onTap,
+                  newOutputKey: ProviderTranscriptListView.newOutputIndicatorKey,
+                ),
+              )
+            : const SizedBox.shrink(key: ValueKey<String>('provider-transcript-jump-hidden')),
+      ),
+    );
   }
 }
 
@@ -391,13 +1153,21 @@ class _TranscriptReasoningRow extends StatefulWidget {
 class _TranscriptReasoningRowState extends State<_TranscriptReasoningRow> {
   bool _expanded = false;
   Widget? _body;
+  bool _initialized = false;
+  ProviderTranscriptScopeKey? _loadedScope;
 
+  String get _memoryKey => 'reasoning:${widget.item.id}';
   Object get _storageId => ('provider-transcript-reasoning-expanded', widget.item.id);
 
   @override
-  void initState() {
-    super.initState();
-    _loadExpanded();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = ProviderTranscriptScope.maybeOf(context)?.scope;
+    if (!_initialized || _loadedScope != scope) {
+      _initialized = true;
+      _loadedScope = scope;
+      _loadExpanded();
+    }
   }
 
   @override
@@ -410,13 +1180,23 @@ class _TranscriptReasoningRowState extends State<_TranscriptReasoningRow> {
   }
 
   void _loadExpanded() {
+    final transcriptScope = ProviderTranscriptScope.maybeOf(context);
+    if (transcriptScope != null) {
+      _expanded = transcriptScope.memory.itemExpanded(transcriptScope.scope, _memoryKey) ?? false;
+      return;
+    }
     final saved = PageStorage.maybeOf(context)?.readState(context, identifier: _storageId);
     _expanded = saved is bool ? saved : false;
   }
 
   void _toggle() {
     final next = !_expanded;
-    PageStorage.maybeOf(context)?.writeState(context, next, identifier: _storageId);
+    final transcriptScope = ProviderTranscriptScope.maybeOf(context);
+    if (transcriptScope != null) {
+      transcriptScope.memory.setItemExpanded(transcriptScope.scope, _memoryKey, next);
+    } else {
+      PageStorage.maybeOf(context)?.writeState(context, next, identifier: _storageId);
+    }
     setState(() => _expanded = next);
   }
 
@@ -433,61 +1213,68 @@ class _TranscriptReasoningRowState extends State<_TranscriptReasoningRow> {
     final preview = _expanded ? '' : thinkingPreview(displayText);
     final detailStyle = StreamRow.detail(context);
 
-    final header = Row(
-      children: [
-        SizedBox.square(
-          dimension: StreamRow.lead,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: accent.withValues(alpha: dark ? 0.18 : 0.10),
-              shape: Squircle.border(StreamRow.lead * 0.32),
-            ),
-            child: Center(child: ThinkGlyph(size: 15, color: accent)),
-          ),
-        ),
-        const SizedBox(width: StreamRow.gap),
-        if (preview.isNotEmpty) ...[
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 140),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: StreamRow.label(context),
-            ),
-          ),
-          const StreamDot(),
-          Expanded(
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (rect) {
-                final fadeStart = rect.width <= 40 ? 0.0 : ((rect.width - 40) / rect.width).clamp(0.0, 1.0);
-                return LinearGradient(
-                  colors: const [Colors.black, Colors.transparent],
-                  stops: [fadeStart, 1],
-                ).createShader(rect);
-              },
-              child: Text(
-                preview,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.clip,
-                style: detailStyle,
+    final header = LayoutBuilder(
+      builder: (context, constraints) {
+        final maxLabelWidth = constraints.hasBoundedWidth
+            ? (constraints.maxWidth * 0.45).clamp(56.0, 140.0)
+            : 140.0;
+        return Row(
+          children: [
+            SizedBox.square(
+              dimension: StreamRow.lead,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: accent.withValues(alpha: dark ? 0.18 : 0.10),
+                  shape: Squircle.border(StreamRow.lead * 0.32),
+                ),
+                child: Center(child: ThinkGlyph(size: 15, color: accent)),
               ),
             ),
-          ),
-        ] else
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: StreamRow.label(context),
-            ),
-          ),
-        const SizedBox(width: 4),
-        StreamChevron(open: _expanded),
-      ],
+            const SizedBox(width: StreamRow.gap),
+            if (preview.isNotEmpty) ...[
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxLabelWidth),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: StreamRow.label(context),
+                ),
+              ),
+              const StreamDot(),
+              Expanded(
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (rect) {
+                    final fadeStart = rect.width <= 40 ? 0.0 : ((rect.width - 40) / rect.width).clamp(0.0, 1.0);
+                    return LinearGradient(
+                      colors: const [Colors.black, Colors.transparent],
+                      stops: [fadeStart, 1],
+                    ).createShader(rect);
+                  },
+                  child: Text(
+                    preview,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.clip,
+                    style: detailStyle,
+                  ),
+                ),
+              ),
+            ] else
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: StreamRow.label(context),
+                ),
+              ),
+            const SizedBox(width: 4),
+            StreamChevron(open: _expanded),
+          ],
+        );
+      },
     );
 
     if (_expanded) {
@@ -607,61 +1394,233 @@ class _TranscriptAssistantBody extends StatelessWidget {
   }
 }
 
+String _oneLineSummary(String raw) {
+  for (final line in raw.split(RegExp(r'\r?\n'))) {
+    final trimmed = line.trim();
+    if (trimmed.isNotEmpty) {
+      return trimmed.replaceAll(RegExp(r'\s+'), ' ');
+    }
+  }
+  return '';
+}
+
+bool _isToolResultError(CollaborationItem item) {
+  final title = item.title.trim().toLowerCase();
+  if (title == 'error' || title == 'failed' || title.startsWith('error:') || title.startsWith('failed:')) {
+    return true;
+  }
+  final text = item.text.trim().toLowerCase();
+  return text == 'failed' ||
+      text == 'error' ||
+      text.startsWith('failed:') ||
+      text.startsWith('error:') ||
+      (text.startsWith('failed ') && text.length <= 80);
+}
+
+class _TranscriptCollapsibleDetailRow extends StatefulWidget {
+  const _TranscriptCollapsibleDetailRow({
+    required this.itemId,
+    required this.memoryNamespace,
+    required this.toggleKey,
+    required this.bodyKey,
+    required this.leading,
+    required this.label,
+    required this.detail,
+    this.monoLabel = false,
+    this.isError = false,
+  });
+
+  final String itemId;
+  final String memoryNamespace;
+  final Key toggleKey;
+  final Key bodyKey;
+  final Widget leading;
+  final String label;
+  final String detail;
+  final bool monoLabel;
+  final bool isError;
+
+  @override
+  State<_TranscriptCollapsibleDetailRow> createState() => _TranscriptCollapsibleDetailRowState();
+}
+
+class _TranscriptCollapsibleDetailRowState extends State<_TranscriptCollapsibleDetailRow> {
+  bool _expanded = false;
+  Widget? _body;
+  bool _initialized = false;
+  ProviderTranscriptScopeKey? _loadedScope;
+
+  String get _memoryKey => '${widget.memoryNamespace}:${widget.itemId}';
+  Object get _storageId => ('provider-transcript-${widget.memoryNamespace}-expanded', widget.itemId);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = ProviderTranscriptScope.maybeOf(context)?.scope;
+    if (!_initialized || _loadedScope != scope) {
+      _initialized = true;
+      _loadedScope = scope;
+      _loadExpanded();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_TranscriptCollapsibleDetailRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.itemId != widget.itemId || oldWidget.memoryNamespace != widget.memoryNamespace) {
+      _loadExpanded();
+      _body = null;
+    }
+  }
+
+  void _loadExpanded() {
+    final transcriptScope = ProviderTranscriptScope.maybeOf(context);
+    if (transcriptScope != null) {
+      _expanded = transcriptScope.memory.itemExpanded(transcriptScope.scope, _memoryKey) ?? false;
+      return;
+    }
+    final saved = PageStorage.maybeOf(context)?.readState(context, identifier: _storageId);
+    _expanded = saved is bool ? saved : false;
+  }
+
+  void _toggle() {
+    final next = !_expanded;
+    final transcriptScope = ProviderTranscriptScope.maybeOf(context);
+    if (transcriptScope != null) {
+      transcriptScope.memory.setItemExpanded(transcriptScope.scope, _memoryKey, next);
+    } else {
+      PageStorage.maybeOf(context)?.writeState(context, next, identifier: _storageId);
+    }
+    setState(() => _expanded = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final dsh = DshColors.of(context);
+    final detail = widget.detail.trim();
+    final hasDetail = detail.isNotEmpty;
+    final preview = hasDetail ? _oneLineSummary(detail) : '';
+    final labelStyle = widget.monoLabel
+        ? AppType.monoLabel(
+            color: widget.isError ? dsh.danger : dsh.codeWellFg,
+            weight: FontWeight.w600,
+          )
+        : StreamRow.label(context)?.copyWith(color: widget.isError ? dsh.danger : null);
+    final previewStyle = widget.monoLabel
+        ? AppType.mono(size: 12.5, color: widget.isError ? dsh.danger : dsh.textTertiary, height: 1.3)
+        : StreamRow.detail(context)?.copyWith(color: widget.isError ? dsh.danger : dsh.textTertiary);
+
+    final header = LayoutBuilder(
+      builder: (context, constraints) {
+        final maxLabelWidth = constraints.hasBoundedWidth
+            ? (constraints.maxWidth * 0.45).clamp(56.0, 148.0)
+            : 148.0;
+        final labelText = Text(
+          widget.label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: labelStyle,
+        );
+        return Row(
+          children: [
+            widget.leading,
+            const SizedBox(width: StreamRow.gap),
+            if (preview.isNotEmpty) ...[
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxLabelWidth),
+                child: labelText,
+              ),
+              const StreamDot(),
+              Expanded(
+                child: Text(
+                  preview,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: previewStyle,
+                ),
+              ),
+            ] else
+              Expanded(child: labelText),
+            if (hasDetail) ...[
+              const SizedBox(width: 4),
+              StreamChevron(open: _expanded),
+            ],
+          ],
+        );
+      },
+    );
+
+    if (!hasDetail) {
+      return StreamRowFrame(child: header);
+    }
+
+    if (_expanded) {
+      _body = StreamThread(
+        child: Padding(
+          key: widget.bodyKey,
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
+          child: _TranscriptCodeWell(
+            title: widget.label,
+            text: detail,
+            borderColor: widget.isError ? dsh.danger.withValues(alpha: 0.35) : null,
+          ),
+        ),
+      );
+    }
+
+    final semanticsLabel = preview.isEmpty ? widget.label : '${widget.label}, $preview';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          key: widget.toggleKey,
+          button: true,
+          expanded: _expanded,
+          label: semanticsLabel,
+          hint: _expanded ? l10n.commonCollapse : null,
+          excludeSemantics: true,
+          onTap: _toggle,
+          child: StreamRowFrame(
+            onTap: _toggle,
+            child: header,
+          ),
+        ),
+        ExpandReveal(
+          open: _expanded,
+          child: _body ?? const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+}
+
 class _TranscriptToolRow extends StatelessWidget {
-  const _TranscriptToolRow({required this.item});
+  const _TranscriptToolRow({super.key, required this.item});
 
   final CollaborationItem item;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final dsh = DshColors.of(context);
     final toolName = item.title.isEmpty ? l10n.collabTranscriptTool : item.title;
-    final detail = item.text.trim();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            ToolGlyph(name: _toolGlyphName(toolName), size: StreamRow.lead),
-            const SizedBox(width: StreamRow.gap),
-            Flexible(
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: dsh.codeWellHeader,
-                  shape: Squircle.border(
-                    AppShape.xs,
-                    side: BorderSide(color: dsh.codeWellBorder, width: 0.5),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  child: Text(
-                    toolName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.monoLabel(color: dsh.codeWellFg, weight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (detail.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          StreamThread(
-            child: _TranscriptCodeWell(title: toolName, text: detail),
-          ),
-        ],
-      ],
+    return _TranscriptCollapsibleDetailRow(
+      itemId: item.id,
+      memoryNamespace: 'tool',
+      toggleKey: ProviderTranscriptItemView.toolToggleKey(item.id),
+      bodyKey: ProviderTranscriptItemView.toolBodyKey(item.id),
+      leading: ToolGlyph(name: _toolGlyphName(toolName), size: StreamRow.lead),
+      label: toolName,
+      detail: item.text,
+      monoLabel: true,
     );
   }
 }
 
 class _TranscriptToolResultRow extends StatelessWidget {
-  const _TranscriptToolResultRow({required this.item});
+  const _TranscriptToolResultRow({super.key, required this.item});
 
   final CollaborationItem item;
 
@@ -670,33 +1629,22 @@ class _TranscriptToolResultRow extends StatelessWidget {
     final l10n = context.l10n;
     final dsh = DshColors.of(context);
     final title = item.title.isEmpty ? l10n.collabTranscriptToolResult : item.title;
-    final output = item.text.trim();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            StreamLead(child: Icon(AppIcons.completed, size: 15, color: dsh.success)),
-            const SizedBox(width: StreamRow.gap),
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppType.monoLabel(color: dsh.textTertiary, weight: FontWeight.w600),
-              ),
-            ),
-          ],
+    final failed = _isToolResultError(item);
+    return _TranscriptCollapsibleDetailRow(
+      itemId: item.id,
+      memoryNamespace: 'tool-result',
+      toggleKey: ProviderTranscriptItemView.toolResultToggleKey(item.id),
+      bodyKey: ProviderTranscriptItemView.toolResultBodyKey(item.id),
+      leading: StreamLead(
+        child: Icon(
+          failed ? AppIcons.failed : AppIcons.completed,
+          size: 15,
+          color: failed ? dsh.danger : dsh.success,
         ),
-        if (output.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          StreamThread(
-            child: _TranscriptCodeWell(title: title, text: output),
-          ),
-        ],
-      ],
+      ),
+      label: title,
+      detail: item.text,
+      isError: failed,
     );
   }
 }

@@ -35,14 +35,15 @@ import '../../l10n/l10n.dart';
 import '../../state/agent_conversations_state.dart';
 import '../../state/collaboration_state.dart';
 import '../../state/hosts_state.dart';
+import '../../state/provider_transcript_state.dart';
 import '../../state/read_list_identity.dart';
 import '../../state/terminal_state.dart';
 import '../../state/workspaces_state.dart';
 import '../common/app_sheet.dart';
 import '../common/side_insets.dart';
 import '../common/status_dot.dart';
-import '../shell/drawer/agent_sidebar_widgets.dart' show agentConversationDisplayTitle, isDshAgentId;
 import '../shell/drawer/activity_count_badge.dart' show ExternalDrawerMenuButton;
+import '../shell/drawer/agent_sidebar_widgets.dart' show agentConversationDisplayTitle, isDshAgentId;
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'agent_brand_mark.dart';
@@ -442,7 +443,8 @@ class _AgentConversationViewState extends ConsumerState<AgentConversationView> {
     }
 
     final host = ref.watch(activeHostProvider);
-    final hostKey = '${host.kind.name}:${host.id}';
+    final identity = ref.watch(readListIdentityProvider);
+    final hostKey = providerTranscriptOwnerKey(host, identity);
 
     final conversation = tab.conversation;
     // Surface a host-refused explicit title once on the visible conversation.
@@ -1519,29 +1521,17 @@ class _TranscriptBody extends StatelessWidget {
       );
     }
 
-    return KeyedSubtree(
-      key: AgentConversationView.transcriptListKey(spec.agentId),
-      child: ListView.builder(
-        key: PageStorageKey<String>('agent-conv-scroll:$hostKey:$tabKey'),
-        padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, AppSpace.lg),
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          final item = items[index];
-          return Padding(
-            key: ValueKey<String>('agent-conv-item-${item.id}'),
-            padding: const EdgeInsets.only(bottom: 10),
-            child: ProviderTranscriptItemView(
-              spec: spec,
-              agent: agent,
-              item: item,
-              stepNumber: index + 1,
-              isLast: index == items.length - 1,
-              errorFallbackLabel: l10n.agentConvTranscriptError,
-              streamFallbackLabel: l10n.agentConvTranscriptStream,
-            ),
-          );
-        },
-      ),
+    return ProviderTranscriptListView(
+      ownerKey: hostKey,
+      conversationKey: 'conv:${conversation.id}',
+      spec: spec,
+      agent: agent,
+      items: items,
+      itemKeyPrefix: 'agent-conv-item-',
+      listKey: AgentConversationView.transcriptListKey(spec.agentId),
+      padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, AppSpace.lg),
+      errorFallbackLabel: l10n.agentConvTranscriptError,
+      streamFallbackLabel: l10n.agentConvTranscriptStream,
     );
   }
 }

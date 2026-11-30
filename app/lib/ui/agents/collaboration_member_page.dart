@@ -26,6 +26,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/collaboration_state.dart';
+import '../../state/hosts_state.dart';
+import '../../state/provider_transcript_state.dart';
+import '../../state/read_list_identity.dart';
 import '../../state/terminal_state.dart';
 import '../common/app_dialog.dart';
 import '../common/app_sheet.dart';
@@ -80,7 +83,6 @@ class CollaborationMemberPage extends ConsumerStatefulWidget {
 class _CollaborationMemberPageState extends ConsumerState<CollaborationMemberPage> {
   late CollaborationMemberViewMode _mode = widget.initialMode;
   final _composer = TextEditingController();
-  final _scroll = ScrollController();
   late final AppLifecycleListener _lifecycle;
   bool _appResumed = true;
   bool _mutating = false;
@@ -115,7 +117,6 @@ class _CollaborationMemberPageState extends ConsumerState<CollaborationMemberPag
   void dispose() {
     _lifecycle.dispose();
     _composer.dispose();
-    _scroll.dispose();
     super.dispose();
   }
 
@@ -350,6 +351,11 @@ class _CollaborationMemberPageState extends ConsumerState<CollaborationMemberPag
     // Keep the shared terminal provider alive across mode switches so PTY is never lost.
     final terminalState = terminalKey == null ? null : ref.watch(taskTerminalProvider(terminalKey));
     final transcriptAsync = ref.watch(collaborationTranscriptProvider(_transcriptKey));
+    final ownerKey = providerTranscriptOwnerKey(
+      ref.watch(activeHostProvider),
+      ref.watch(readListIdentityProvider),
+    );
+    final conversationKey = 'collab:${widget.leadId}:${widget.task.id}';
     final padding = MediaQuery.paddingOf(context);
     final hairline = ambient.colorScheme.outlineVariant;
 
@@ -382,13 +388,14 @@ class _CollaborationMemberPageState extends ConsumerState<CollaborationMemberPag
                 Expanded(
                   child: _mode == CollaborationMemberViewMode.transcript
                       ? _TouchTranscriptPane(
+                          ownerKey: ownerKey,
+                          conversationKey: conversationKey,
                           spec: spec,
                           agent: agent,
                           task: task,
                           transcriptAsync: transcriptAsync,
                           terminalState: terminalState,
                           terminalKey: terminalKey,
-                          scrollController: _scroll,
                           composerController: _composer,
                           sending: _sending || (terminalState?.sending ?? false),
                           onOpenTerminal: () => _setMode(CollaborationMemberViewMode.terminal),
@@ -454,90 +461,115 @@ class _ProviderTopBar extends StatelessWidget {
       key: ValueKey('collab-member-header-${spec.agentId}'),
       color: theme.scaffoldBackgroundColor,
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 330;
+          final compactButtonStyle = compact
+              ? IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const Size(36, 36),
+                  fixedSize: const Size(36, 36),
+                  padding: EdgeInsets.zero,
+                )
+              : null;
+          final statusLine = Wrap(
+            spacing: 6,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              IconButton(
-                key: const ValueKey('collab-member-back'),
-                onPressed: onBack,
-                tooltip: l10n.commonBack,
-                icon: Icon(AppIcons.back, size: 20, color: scheme.onSurface),
-              ),
-              ProviderMark(spec: spec, agent: agent),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      task.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        ProviderStatusPill(spec: spec, status: task.status),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            [
-                              providerName,
-                              modeLabel,
-                              if (task.sourceTaskId case final src? when src.isNotEmpty)
-                                l10n.collabSourceWorktreeTag(src),
-                            ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, color: colors.textTertiary),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (onReload != null)
-                IconButton(
-                  key: const ValueKey('collab-member-reload'),
-                  onPressed: onReload,
-                  tooltip: l10n.agentConvReload,
-                  icon: Icon(AppIcons.refresh, size: 18, color: scheme.onSurfaceVariant),
-                ),
-              IconButton(
-                key: const ValueKey('collab-member-details'),
-                onPressed: onDetails,
-                tooltip: l10n.collabTaskDetails,
-                icon: Icon(AppIcons.more, size: 20, color: scheme.onSurfaceVariant),
+              ProviderStatusPill(spec: spec, status: task.status),
+              Text(
+                [
+                  providerName,
+                  modeLabel,
+                  if (task.sourceTaskId case final src? when src.isNotEmpty) l10n.collabSourceWorktreeTag(src),
+                ].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, color: colors.textTertiary),
               ),
             ],
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: ProviderSurfaceSwitcher<CollaborationMemberViewMode>(
-              spec: spec,
-              value: mode,
-              leftValue: CollaborationMemberViewMode.transcript,
-              leftIcon: AppIcons.chat,
-              leftLabel: l10n.collabViewTranscript,
-              leftKey: const ValueKey('collab-member-mode-transcript'),
-              rightValue: CollaborationMemberViewMode.terminal,
-              rightIcon: AppIcons.terminal,
-              rightLabel: l10n.collabViewTerminal,
-              rightKey: const ValueKey('collab-member-mode-terminal'),
-              onChanged: onMode,
-            ),
-          ),
-        ],
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    key: const ValueKey('collab-member-back'),
+                    onPressed: onBack,
+                    tooltip: l10n.commonBack,
+                    style: compactButtonStyle,
+                    icon: Icon(AppIcons.back, size: 20, color: scheme.onSurface),
+                  ),
+                  ProviderMark(spec: spec, agent: agent, size: compact ? 28 : 34),
+                  SizedBox(width: compact ? 8 : 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          task.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        if (!compact) ...[
+                          const SizedBox(height: 3),
+                          statusLine,
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (onReload != null)
+                    IconButton(
+                      key: const ValueKey('collab-member-reload'),
+                      onPressed: onReload,
+                      tooltip: l10n.agentConvReload,
+                      style: compactButtonStyle,
+                      icon: Icon(AppIcons.refresh, size: 18, color: scheme.onSurfaceVariant),
+                    ),
+                  IconButton(
+                    key: const ValueKey('collab-member-details'),
+                    onPressed: onDetails,
+                    tooltip: l10n.collabTaskDetails,
+                    style: compactButtonStyle,
+                    icon: Icon(AppIcons.more, size: 20, color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+              if (compact) ...[
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: statusLine,
+                ),
+              ],
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: ProviderSurfaceSwitcher<CollaborationMemberViewMode>(
+                  spec: spec,
+                  value: mode,
+                  leftValue: CollaborationMemberViewMode.transcript,
+                  leftIcon: AppIcons.chat,
+                  leftLabel: l10n.collabViewTranscript,
+                  leftKey: const ValueKey('collab-member-mode-transcript'),
+                  rightValue: CollaborationMemberViewMode.terminal,
+                  rightIcon: AppIcons.terminal,
+                  rightLabel: l10n.collabViewTerminal,
+                  rightKey: const ValueKey('collab-member-mode-terminal'),
+                  onChanged: onMode,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -547,13 +579,14 @@ class _ProviderTopBar extends StatelessWidget {
 
 class _TouchTranscriptPane extends StatelessWidget {
   const _TouchTranscriptPane({
+    required this.ownerKey,
+    required this.conversationKey,
     required this.spec,
     required this.agent,
     required this.task,
     required this.transcriptAsync,
     required this.terminalState,
     required this.terminalKey,
-    required this.scrollController,
     required this.composerController,
     required this.sending,
     required this.onOpenTerminal,
@@ -562,13 +595,14 @@ class _TouchTranscriptPane extends StatelessWidget {
     required this.onSend,
   });
 
+  final String ownerKey;
+  final String conversationKey;
   final ProviderVisualSpec spec;
   final CollaborationAgent? agent;
   final CollaborationTask task;
   final AsyncValue<List<CollaborationItem>> transcriptAsync;
   final TaskTerminalState? terminalState;
   final TaskTerminalKey? terminalKey;
-  final ScrollController scrollController;
   final TextEditingController composerController;
   final bool sending;
   final VoidCallback onOpenTerminal;
@@ -683,28 +717,16 @@ class _TouchTranscriptPane extends StatelessWidget {
         ),
       );
     } else {
-      content = ListView.builder(
-        key: ValueKey('collab-member-transcript-${spec.agentId}'),
-        controller: scrollController,
+      content = ProviderTranscriptListView(
+        ownerKey: ownerKey,
+        conversationKey: conversationKey,
+        spec: spec,
+        agent: agent,
+        items: items,
+        itemKeyPrefix: 'collab-item-',
+        listKey: ValueKey('collab-member-transcript-${spec.agentId}'),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        itemCount: items.length + 1,
-        itemBuilder: (context, index) {
-          if (index == items.length) {
-            return _TaskOutcomeFooter(task: task, visibleItems: items);
-          }
-          final item = items[index];
-          return Padding(
-            key: ValueKey('collab-item-${item.id}'),
-            padding: const EdgeInsets.only(bottom: 10),
-            child: ProviderTranscriptItemView(
-              spec: spec,
-              agent: agent,
-              item: item,
-              stepNumber: index + 1,
-              isLast: index == items.length - 1,
-            ),
-          );
-        },
+        footer: _TaskOutcomeFooter(task: task, visibleItems: items),
       );
     }
 
