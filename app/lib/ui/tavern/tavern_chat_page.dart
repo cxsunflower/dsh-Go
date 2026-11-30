@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../speech/read_aloud.dart';
 import '../../speech/voice_cloud.dart';
@@ -311,6 +312,16 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
   /// each time, not for every piece that arrives.
   Timer? _canvasBeat;
   bool _canvasMissed = false;
+  final _texture = StreamTexture();
+
+  /// 声音与触感: the reply's beats as they show, felt while this page is in front; a new
+  /// paragraph a little firmer than the words.
+  void _feelBeat() {
+    // Cleared for the next reply: its first piece is a first piece again, unfelt.
+    if (_live.text.isEmpty) return _texture.reset();
+    final beat = _texture.next(_live.shown);
+    if (beat != null && (ModalRoute.isCurrentOf(context) ?? true)) Feel.stream(beat);
+  }
 
   void _feedCanvasOnBeat() {
     if (!_canvasOn) return;
@@ -339,6 +350,10 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
 
   bool get _running => _turn != null && !_rejoining;
 
+  /// A script's non-silent 酒馆助手 generation is running (in any page).
+  bool _helperBusy = false;
+  StreamSubscription<TavernHelperGenerationControlState>? _helperWatch;
+
   /// Listening for a reply from before this page opened, none seen yet: not
   /// running until one shows.
   bool _rejoining = false;
@@ -363,6 +378,15 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
     super.initState();
     _readAloud; // Bound now: dispose can't read providers.
     _changes = _tavern.pathChanges(widget.chatId).listen((_) => unawaited(_reload()));
+    // A script's 酒馆助手 generation that is not silent holds the composer,
+    // as ST's send button is held.
+    if (_tavern.scripts case final TavernHelperGenerationControl helper) {
+      _helperWatch = helper.watchHelperGenerations().listen((state) {
+        if (mounted && state.blocksMainGeneration != _helperBusy) {
+          setState(() => _helperBusy = state.blocksMainGeneration);
+        }
+      });
+    }
     _director = _tavern.watchDirector(widget.chatId).listen(
       (view) {
         final run = view.latestSuccess;
@@ -395,11 +419,13 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
     _voiceFlag = ref.read(voiceInputActiveProvider.notifier);
     _voice.addListener(_reportVoice);
     _live.addListener(_feedCanvasOnBeat);
+    _live.addListener(_feelBeat);
   }
 
   @override
   void dispose() {
     unawaited(_changes?.cancel());
+    unawaited(_helperWatch?.cancel());
     unawaited(_director?.cancel());
     unawaited(_groupWatch?.cancel());
     // A reply goes on without the page (engine T24) and is picked up when it
@@ -411,6 +437,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
     unawaited(_turn?.cancel());
     _stream.dispose();
     _live.removeListener(_feedCanvasOnBeat);
+    _live.removeListener(_feelBeat);
     _canvasBeat?.cancel();
     _live.dispose();
     _canvasStream.dispose();
@@ -907,7 +934,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
       _openKeySettings();
       return;
     }
-    unawaited(HapticFeedback.selectionClick());
+    Feel.tick();
     final text = _input.text;
     _input.clear();
     _countMessage();
@@ -1070,7 +1097,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
   }
 
   void _send() {
-    if (_running) return;
+    if (_running || _helperBusy) return;
     _quietTavern();
     // A slash command (/sys, /send: no model, so no key needed).
     final slash = tavernSlashOf(_input.text);
@@ -1121,7 +1148,14 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
     }
   }
 
-  void _stop() => _tavern.stop(widget.chatId);
+  /// Stop, as ST's button: the reply, and the scripts' generations that are
+  /// not silent (silent ones go on).
+  void _stop() {
+    _tavern.stop(widget.chatId);
+    if (_tavern.scripts case final TavernHelperGenerationControl helper) {
+      unawaited(helper.stopNonSilentHelperGenerations());
+    }
+  }
 
   /// One of the director's suggestions, into the box to change and send (or
   /// not); never sent for you.
@@ -1204,7 +1238,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
   /// A card script's button: pressed in the page, where the script listens
   /// for it (eventOn(getButtonEvent(name))).
   void _pressScriptButton(String key, String name) {
-    unawaited(HapticFeedback.selectionClick());
+    Feel.tick();
     final deliver = _canvasCalls.deliver;
     if (deliver == null) return;
     // One a script put in ST's places for buttons: clicked there.
@@ -1217,7 +1251,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
 
   void _sendQuick(String text) {
     if (_running) return;
-    unawaited(HapticFeedback.selectionClick());
+    Feel.tick();
     _countMessage();
     if (_groupChat) {
       _runGroup(() => _tavern.sendGroup(widget.chatId, text), draft: text);
@@ -1289,7 +1323,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
   void _continueLast() {
     final last = _messages?.lastOrNull;
     if (_running || last == null || last.role != TavernRole.character) return;
-    unawaited(HapticFeedback.selectionClick());
+    Feel.tick();
     _run(() => _tavern.continueReply(widget.chatId, last.nodeId), continuing: true);
   }
 
@@ -1310,7 +1344,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
   /// sent or stored; edit it, then send. Stop keeps what has arrived.
   void _impersonate() {
     if (_running) return;
-    unawaited(HapticFeedback.selectionClick());
+    Feel.tick();
     _setDraft('');
     setState(() {
       _error = null;
@@ -1385,7 +1419,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
       _run(() => _tavern.regenerate(widget.chatId, message.nodeId));
       return;
     }
-    unawaited(HapticFeedback.selectionClick());
+    Feel.tick();
     final messages = _messages ?? const <TavernMessage>[];
     final later = messages.indexWhere((m) => m.nodeId == message.nodeId) < messages.length - 1;
     final l10n = context.l10n;
@@ -1513,6 +1547,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
           message: l10n.tavernDeleteOneMessage,
         );
         if (ok && mounted && !_running) {
+          Feel.thud();
           await _tavern.deleteMessage(widget.chatId, message.nodeId);
         }
       case _MessageAction.delete:
@@ -1531,6 +1566,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
           );
           if (!ok || !mounted || _running) return;
         }
+        Feel.thud();
         final token = await _tavern.deleteFrom(widget.chatId, message.nodeId);
         messenger.showUndoNotice(
           l10n.tavernDeletedCount(count),
@@ -2102,7 +2138,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
                     controller: _input,
                     focusNode: _focus,
                     connected: messages != null,
-                    running: _running,
+                    running: _running || _helperBusy,
                     onSend: _send,
                     // Long-pressing send, as the key beside it: the line another way.
                     onSendOptions: _input.text.isEmpty ? null : () => unawaited(_sendOptions()),

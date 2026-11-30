@@ -218,18 +218,19 @@ class ArtifactImageReader implements WorkspaceImageReader {
 
   @override
   Future<LoadedImage> read(String sessionId, String path) async {
-    final connection = files.connection;
-    if (connection == null) throw const ArtifactError('offline');
+    if (files.connection == null) throw const ArtifactError('offline');
     if (!files.canFetch) throw const ArtifactError('unsupported');
-    if (!connection.isLocal && turn == null) {
-      final stat = await connection.client.statFile(sessionId, path);
-      if ((stat.bytes ?? 0) > maxMarkdownImageBytes) throw const ImageTooLarge();
-    }
-    final file = await files.materialize(
-      sessionId,
-      Artifact(path: path, origin: ArtifactOrigin.linked, turn: turn ?? 0, snapshotImage: turn != null),
-      maxBytes: maxMarkdownImageBytes,
-    );
+    // materialize checks the size against the Host's current version itself.
+    final file = await files
+        .materialize(
+          sessionId,
+          Artifact(path: path, origin: ArtifactOrigin.linked, turn: turn ?? 0, snapshotImage: turn != null),
+          maxBytes: maxMarkdownImageBytes,
+        )
+        .onError<ArtifactError>(
+          (_, _) => throw const ImageTooLarge(),
+          test: (error) => error.code == 'workspace-file/too-large',
+        );
     if (isSvgUrl(path)) return SvgImageBytes(await file.readAsBytes());
     return RasterImage(FileImage(file));
   }
@@ -614,12 +615,20 @@ class _MarkdownImageState extends ConsumerState<MarkdownImage> {
                   snapshotImage: state._turn != null,
                 ),
             ];
-      Navigator.of(context).push(
-        ArtifactPreviewPage.route(
-          sessionId: sessionId,
-          artifact: Artifact(path: path, origin: ArtifactOrigin.linked, turn: _turn ?? 0, snapshotImage: _turn != null),
-          gallery: artifacts,
-          initial: initial < 0 ? 0 : initial,
+      unawaited(
+        openPreview(
+          context,
+          ArtifactPreviewPage(
+            sessionId: sessionId,
+            artifact: Artifact(
+              path: path,
+              origin: ArtifactOrigin.linked,
+              turn: _turn ?? 0,
+              snapshotImage: _turn != null,
+            ),
+            gallery: artifacts,
+            initial: initial < 0 ? 0 : initial,
+          ),
         ),
       );
       return;
@@ -629,15 +638,18 @@ class _MarkdownImageState extends ConsumerState<MarkdownImage> {
           .where((state) => state._source is! WorkspaceImageSource || state._engineUrl != null)
           .toList();
       final initial = group.indexOf(this);
-      Navigator.of(context).push(
-        ImageViewerPage.galleryRoute(
-          images: initial < 0
-              ? [ViewerImage(name: imageDisplayName(widget.url), image: image)]
-              : [
-                  for (final state in group)
-                    ViewerImage(name: imageDisplayName(state.widget.url), image: state._galleryImage!),
-                ],
-          initial: initial < 0 ? 0 : initial,
+      unawaited(
+        openPreview(
+          context,
+          ImageViewerPage.gallery(
+            images: initial < 0
+                ? [ViewerImage(name: imageDisplayName(widget.url), image: image)]
+                : [
+                    for (final state in group)
+                      ViewerImage(name: imageDisplayName(state.widget.url), image: state._galleryImage!),
+                  ],
+            initial: initial < 0 ? 0 : initial,
+          ),
         ),
       );
     }
